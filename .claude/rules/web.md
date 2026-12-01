@@ -422,6 +422,55 @@ the page reads.
   `Frame.tsx`: with the guide on and ordinary logic chosen, over the bottom box), each with deduxit's verdict in every logic,
   held by `src/content/examples.test.ts`; the file's order is the menu's.
 
+## The formula field's symbols (`src/lib/symbols.ts`, `src/islands/Symbols.tsx`)
+
+- **Each calculus's forms are one table** (`formsOf`): what its palette offers in order, then
+  what is typed only (`hidden`: `par`, and `LETTERS`, the Greek letters in both cases and ℵ ℶ ℷ ℸ
+  by `\name`). Lambda-terms' forms follow the calculus: simple types are ordinary formulas (→ ∧
+  ∨ ¬ ↔), linear and affine ones linear (⊸ ⊗ & ⊕ !), System F adds ∀ and Λ, untyped terms have
+  λ and ⊢ alone. `symbols.test.ts` reads every form's sample through deduxit's reader of its
+  suite as typed, as pressed and as ASCII, and requires one statement (the echoed `text` left
+  out); a form a reader refuses fails it. What deduxit refuses and is left out: ¬ in linear logic
+  (`~` and `^` are its negations), the Lambek calculus's `\` and `/` in typed text
+  (its sequents come from a session), `true` and `false` in lambda-terms (`false` is also a
+  term). λ is lambda-terms' binder, so the letter λ is no variable there.
+- **The rule is Lean's** (`replacement`): a form complete at the caret that no longer form
+  extends is replaced at once (`->`, `/\`, `\alpha`); one a longer form may still become waits
+  for the next character and is replaced if that character continues none (`|` then a space, `<`
+  of `<->`); a keyword (`word`: `forall`, `top`, `true`) only as a whole word, at the next
+  character that is no name's, so `topic` and `falsehood` stay atoms (`forall` and `exists` take
+  a following space in: `∀x`). Lambda-terms' `\` waits for its name to end (`\x.` gives `λx.`),
+  and a letter's name there waits as a keyword does: `\pi.` and `\pi:` bind `pi`, as their ASCII
+  forms do, and `\pi` before any other character is π (the reviewer's witness: an eager `\pi.`
+  gave `π.`, which deduxit refuses). `/\` is Λ where a term starts and ∧ after an
+  operand (`at`). Greek names need the backslash, so an atom `beta` or `pi` stays as typed.
+- **The field stays a plain `<input>`** (`symbolField`, a `ref`): after an `insertText` input,
+  outside a composition, the replacement is written by `document.execCommand("insertText")`, the
+  one call that keeps the browser's undo history (deprecated, no successor; `setRangeText` and an
+  input event of its own where a browser refuses it), so Ctrl+Z takes a replacement back too.
+  Backspace right after (`beforeinput` `deleteContentBackward`, the field's text and caret as
+  the replacement left them) writes back what was typed and sets a floor: text before it is
+  never part of a form again, so the next key commits it. A paste, a drop and a composition are
+  never replaced (a composition's text is read once it ends). The field's own writes come back
+  as input events, which Solid's `onInput` stores like typing.
+- **The palette** (`SymbolBar`): the box's disclosure button (`aria-expanded`, the `symbols`
+  sign, between the field and Enter; shown where the suite has forms), collapsed on each load,
+  opens a card between the notes and the box (after the box in the DOM, so after Enter in the
+  focus order, set above it by `order`): two sentences on what to type, then a toolbar
+  (APG's: one stop of Tab, the arrow keys, Home and End) of 44-pixel buttons, the symbol over
+  its ASCII form, named `symbol ascii, name`. A press inserts at the field's caret over its
+  selection through the same write: the pointer's keeps the focus in the field
+  (`mousedown` prevented), the keyboard's gives it back to the field. Greek letters have no
+  buttons (the brief). The open card shortens the stage by its height (`--size-symbols`, which
+  it measures onto `.stage-area`, as a panel narrows it), and the drawing keeps its middle (the
+  stage's `narrowed` observer moves it by half the card's height, read from `--size-symbols`,
+  and never for a window's own change of height): over the stage, it left a phone's formula
+  buttons partly covered, which axe's target-size rule fails. The cut formula and natural
+  deduction's values (backward and forward) replace as typed and have a palette of their own
+  (`SymbolsDisclosure`, its card after its button, inserting into the group's field focused
+  last, `lastField`); the witness (a term) and a calculus of one's own's values (its rule
+  file's syntax, which no table here knows) take the two faces alone.
+
 ## The step tree (`src/lib/steps.ts`)
 
 - **The tree is read off the session document**, never kept beside it: `inferences` (a

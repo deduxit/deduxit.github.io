@@ -315,3 +315,25 @@ export function Why(props: { said: Said; class?: string }) {
     </p>
   );
 }
+
+/** Moves the focus among a group's buttons with the arrow keys, the group one stop of Tab (ARIA's roving tabindex). */
+export function rove(event: KeyboardEvent, vertical: boolean) {
+  const keys = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  const step = event.key === keys[1] ? 1 : event.key === keys[0] ? -1 : 0;
+  if (event.key !== "Home" && event.key !== "End" && step === 0) return;
+  const group = event.currentTarget as HTMLElement;
+  const items = [
+    ...group.querySelectorAll<HTMLElement>("[data-rove]:not([disabled]):not([hidden])"),
+  ].filter((el) => el.offsetParent !== null);
+  if (items.length === 0) return;
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const next =
+    event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? items.length - 1
+        : (Math.max(at, 0) + step + items.length) % items.length;
+  event.preventDefault();
+  items[next]?.focus();
+  if (group.getAttribute("role") === "tablist") items[next]?.click();
+}

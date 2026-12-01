@@ -125,6 +125,9 @@ const PATHS = {
   unknown: "M2 9a7 7 0 1 0 14 0a7 7 0 1 0-14 0M7 7a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M9 13h.01",
   /** Share a link: two links of a chain. */
   share: "M7.5 10.5l3-3M8 5.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M10 12.5l-1 1a2.8 2.8 0 0 1-4-4l1-1",
+  /** The symbols to insert: a keyboard. */
+  symbols:
+    "M2.5 4.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM4.5 7.5h.01M7.5 7.5h.01M10.5 7.5h.01M13.5 7.5h.01M6 10.5h6",
 } as const;
 
 /** A sign's name. */

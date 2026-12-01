@@ -56,6 +56,7 @@ import { ModalCountermodel, ModalPanel } from "./Modal";
 import { type Method, MethodView } from "./Methods";
 import { NaturalView } from "./Natural";
 import { hinted } from "./RuleHint";
+import { SymbolsDisclosure, symbolField } from "./Symbols";
 import {
   compact,
   type Counter,
@@ -204,6 +205,8 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   const [labelHits, setLabelHits] = createSignal<LabelHit[]>([]);
   /** The cut chooser's formula as typed, and what deduxit said of it. */
   const [cutText, setCutText] = createSignal("");
+  /** The cut formula's field, which its symbols insert into. */
+  let cutField: HTMLInputElement | undefined;
   const [cutSaid, setCutSaid] = createSignal<Said | null>(null);
   /** The witness chooser's term as typed, and what deduxit said of it. */
   const [witnessText, setWitnessText] = createSignal("");
@@ -1004,13 +1007,21 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     stage.addEventListener("pointercancel", up);
     stage.addEventListener("wheel", wheel, { passive: false });
     for (const type of ["gesturestart", "gesturechange"]) stage.addEventListener(type, gesture);
-    // A panel that opens narrows the stage: the drawing moves aside with its middle, so that the
-    // panel does not cover it (and back when the panel closes).
+    // A panel that opens narrows the stage, and the symbols that open under the field shorten
+    // it: the drawing moves with its middle, so that neither covers it (and back when it closes).
+    // A window's own change of height moves nothing, as before the symbols.
     let width = stage.clientWidth;
+    const symbolsOf = () =>
+      Number.parseFloat(getComputedStyle(stage).getPropertyValue("--size-symbols")) || 0;
+    let symbols = symbolsOf();
     const narrowed = new ResizeObserver(() => {
       const now = stage.clientWidth;
-      if (width > 0 && now !== width) move({ ...camera(), x: camera().x + (now - width) / 2 });
+      const shortened = symbolsOf();
+      const dx = width > 0 ? (now - width) / 2 : 0;
+      const dy = (symbols - shortened) / 2;
+      if (dx !== 0 || dy !== 0) move({ ...camera(), x: camera().x + dx, y: camera().y + dy });
       width = now;
+      symbols = shortened;
       setDrawn((n) => n + 1);
     });
     narrowed.observe(stage);
@@ -1969,6 +1980,10 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                 : ""}
             </span>
             <input
+              ref={(el) => {
+                cutField = el;
+                symbolField(el, () => proof()?.calculus);
+              }}
               class="field m-in"
               type="text"
               spellcheck={false}
@@ -1991,6 +2006,9 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                 <span class="kw">{said().keyword}</span> {said().sentence}
               </p>
             )}
+          </Show>
+          <Show when={proof()?.calculus}>
+            {(c) => <SymbolsDisclosure id="cut-symbols" calculus={c()} field={() => cutField} />}
           </Show>
         </div>
       </Show>

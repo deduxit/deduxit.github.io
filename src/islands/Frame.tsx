@@ -10,7 +10,7 @@
  * the bottom (app.css).
  */
 
-import { For, type JSX, onCleanup, onMount, Show } from "solid-js";
+import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import type { Sample } from "../lib/content";
 import { KEY_NAMES, type KeyAction, SHORTCUTS } from "../lib/keys";
 import { lambdaState, prettyLambda } from "../lib/lambda";
@@ -27,6 +27,7 @@ import {
   ordinary,
   sameCalculus,
 } from "../lib/suites";
+import { paletteOf } from "../lib/symbols";
 import { effective, THEME_KEY, type Theme, toggled } from "../lib/theme";
 import { displayed, pretty } from "../lib/words";
 import { ONE_WORLD } from "../lib/kripke";
@@ -34,6 +35,7 @@ import square from "../logo/square-light.svg?raw";
 import wordmark from "../logo/wordmark-band.svg?raw";
 import type { Proof, Prover } from "./state";
 import { Sign } from "./Signs";
+import { SymbolBar, symbolField } from "./Symbols";
 import { redoStructure, undoStructure } from "./Structure";
 import { Toggles } from "./Toggles";
 import { useWorkspace } from "./Workspace";
@@ -52,7 +54,7 @@ import {
   updateView,
   VIEWS,
 } from "./Views";
-import { compact, counterOf, type Ui, type View, viewKey, wayOf, Why } from "./ui";
+import { compact, counterOf, rove, type Ui, type View, viewKey, wayOf, Why } from "./ui";
 
 const storage = () => {
   try {
@@ -284,28 +286,6 @@ function cellWords(prover: Prover, cell: Cell): string {
   if (cell.view !== "tree") return "";
   const p = prover.store.proofs.find((q) => q.id === cell.proof);
   return p ? `, ${stateWords(p)}` : "";
-}
-
-/** Moves the focus among a group's buttons with the arrow keys, the group one stop of Tab (ARIA's roving tabindex). */
-function rove(event: KeyboardEvent, vertical: boolean) {
-  const keys = vertical ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
-  const step = event.key === keys[1] ? 1 : event.key === keys[0] ? -1 : 0;
-  if (event.key !== "Home" && event.key !== "End" && step === 0) return;
-  const group = event.currentTarget as HTMLElement;
-  const items = [
-    ...group.querySelectorAll<HTMLElement>("[data-rove]:not([disabled]):not([hidden])"),
-  ].filter((el) => el.offsetParent !== null);
-  if (items.length === 0) return;
-  const at = items.indexOf(document.activeElement as HTMLElement);
-  const next =
-    event.key === "Home"
-      ? 0
-      : event.key === "End"
-        ? items.length - 1
-        : (Math.max(at, 0) + step + items.length) % items.length;
-  event.preventDefault();
-  items[next]?.focus();
-  if (group.getAttribute("role") === "tablist") items[next]?.click();
 }
 
 /**
@@ -1213,10 +1193,20 @@ export function Tools(props: {
   );
 }
 
-/** The bottom box: the chosen sequent as text, and Enter; the notes above it. */
+/**
+ * The bottom box: the chosen sequent as text, the symbols' disclosure and Enter; the notes above
+ * it, and the symbols of the proof's suite between the notes and the box while open.
+ */
 export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element }) {
   const proof = () => props.prover.current();
   let typing: ReturnType<typeof setTimeout> | undefined;
+  let field: HTMLInputElement | undefined;
+  const [symbols, setSymbols] = createSignal(false);
+  /** The calculus whose symbols the box offers, where its suite has any. */
+  const offered = () => {
+    const c = proof()?.calculus;
+    return c && paletteOf(c).length > 0 ? c : undefined;
+  };
   /** Enters the box's text; once it reads, the box writes it in signs, as the chip does. */
   const enter = async () => {
     const p = proof();
@@ -1247,6 +1237,10 @@ export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element })
         }}
       >
         <input
+          ref={(el) => {
+            field = el;
+            symbolField(el, () => proof()?.calculus);
+          }}
           class="field m-in"
           aria-label="Sequent"
           aria-invalid={proof()?.inputProblem ? "true" : undefined}
@@ -1272,6 +1266,19 @@ export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element })
             }
           }}
         />
+        <Show when={offered()}>
+          <button
+            type="button"
+            class="box-symbols"
+            aria-label="Symbols"
+            aria-expanded={symbols() ? "true" : "false"}
+            aria-controls={symbols() ? "box-symbols" : undefined}
+            data-tip="Symbols"
+            onClick={() => setSymbols(!symbols())}
+          >
+            <Sign name="symbols" />
+          </button>
+        </Show>
         <button type="submit" class="enter" aria-label="Enter" data-tip="Enter">
           <Sign name="enter" />
           <span class="tool-name" aria-hidden="true">
@@ -1279,6 +1286,10 @@ export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element })
           </span>
         </button>
       </form>
+      {/* After the box in the focus order, the disclosure's content after it; set above it. */}
+      <Show when={symbols() && offered()}>
+        {(c) => <SymbolBar id="box-symbols" calculus={c()} field={() => field} stage />}
+      </Show>
     </div>
   );
 }

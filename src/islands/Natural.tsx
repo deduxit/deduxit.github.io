@@ -39,9 +39,11 @@ import {
   shownNumbers,
 } from "../lib/natural";
 import { isOrdinary, ordinaryVerdict, type SequentForm } from "../lib/ordinary";
+import { ordinary } from "../lib/suites";
 import type { Tone } from "../lib/words";
 import { Sign } from "./Signs";
 import { MARK_BUDGET, type Proof, type Prover } from "./state";
+import { lastField, SymbolsDisclosure, symbolField } from "./Symbols";
 
 /** The two drawings of one proof. */
 export type Layout = "tree" | "fitch";
@@ -64,6 +66,9 @@ interface Work {
   /** The steps each close by the search took, as the step counts before and after it. */
   closes?: { from: number; to: number }[];
 }
+
+/** The calculus whose ASCII forms a field of a step's values writes as symbols: ordinary logic's. */
+const FORMULAS = ordinary("classical");
 
 /** What the marking's search said of each goal, by its calculus, lines and formula. */
 const [marks, setMarks] = createStore<Record<string, "proof" | "none" | "unknown">>({});
@@ -615,6 +620,8 @@ function GoalSteps(props: {
   const [rule, setRule] = createSignal("");
   const [cited, setCited] = createSignal("");
   const [forwardGiving, setForwardGiving] = createSignal<Giving | null>(null);
+  /** The forward step's value field focused last, which its symbols insert into. */
+  const forwardFields = lastField();
   const [typo, setTypo] = createSignal<string | null>(null);
   createEffect(
     on(
@@ -907,7 +914,12 @@ function GoalSteps(props: {
           </Show>
         }
       >
-        <form class="custom-give" aria-label="A step from lines" onSubmit={(e) => void forwards(e)}>
+        <form
+          class="custom-give"
+          aria-label="A step from lines"
+          onFocusIn={forwardFields.seen}
+          onSubmit={(e) => void forwards(e)}
+        >
           <label class="custom-field">
             <span>Rule</span>
             <select
@@ -943,7 +955,8 @@ function GoalSteps(props: {
                     <label class="custom-field">
                       <span class="m">{needed}</span>
                       <input
-                        class="field"
+                        ref={(el) => symbolField(el, () => FORMULAS)}
+                        class="field m-in"
                         spellcheck={false}
                         autocomplete="off"
                         onInput={(event) => {
@@ -956,6 +969,11 @@ function GoalSteps(props: {
                     </label>
                   )}
                 </For>
+                <SymbolsDisclosure
+                  id="nd-forward-symbols"
+                  calculus={FORMULAS}
+                  field={forwardFields.field}
+                />
               </>
             )}
           </Show>
@@ -993,10 +1011,12 @@ function Give(props: {
   onSubmit: () => void;
   onCancel: () => void;
 }) {
+  const fields = lastField();
   return (
     <form
       class="custom-give"
       aria-label={props.label}
+      onFocusIn={fields.seen}
       onSubmit={(event) => {
         event.preventDefault();
         props.onSubmit();
@@ -1008,6 +1028,7 @@ function Give(props: {
           <label class="custom-field">
             <span class="m">{needed}</span>
             <input
+              ref={(el) => symbolField(el, () => FORMULAS)}
               class="field m-in"
               spellcheck={false}
               autocomplete="off"
@@ -1018,6 +1039,7 @@ function Give(props: {
           </label>
         )}
       </For>
+      <SymbolsDisclosure id="nd-give-symbols" calculus={FORMULAS} field={fields.field} />
       <p class="row">
         <button type="submit" class="btn btn-primary">
           {props.submit}

@@ -330,6 +330,8 @@ kbd {
 .toggle-cell,
 .entry,
 .logic,
+.symbol,
+.box-symbols,
 .enter {
   border: var(--line) solid transparent;
   background: transparent;
@@ -351,7 +353,9 @@ kbd {
   .cell,
   .toggle-cell,
   .entry,
-  .logic
+  .logic,
+  .symbol,
+  .box-symbols
 ):hover:not(:disabled, [aria-disabled="true"], [aria-selected="true"], [aria-pressed="true"]) {
   background-color: var(--color-over);
 }
@@ -368,7 +372,9 @@ kbd {
   .cell,
   .toggle-cell,
   .entry,
-  .logic
+  .logic,
+  .symbol,
+  .box-symbols
 ):active:not(:disabled, [aria-disabled="true"]) {
   background-color: var(--color-wash);
 }
@@ -3354,6 +3360,7 @@ fieldset {
   position: absolute;
   inset: 0;
   right: var(--size-aside);
+  bottom: var(--size-symbols);
   transition: right var(--duration-panel) var(--ease-standard);
 }
 .toggles-place {
@@ -3590,6 +3597,86 @@ textarea {
 }
 .box .field:focus-visible {
   outline: none;
+}
+/* The symbols' disclosure in the box, a sign the size of Enter; open, it is washed. */
+.box-symbols {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-enter);
+  height: var(--size-enter);
+  border-radius: var(--radius-control);
+  color: var(--color-ink2);
+}
+.box-symbols[aria-expanded="true"] {
+  background-color: var(--color-wash);
+  color: var(--color-ink);
+}
+/* The symbols of the box's suite: a sentence on what to type, then a button per symbol, its
+   sign over its ASCII form, in rows that wrap. */
+.symbols {
+  display: grid;
+  gap: var(--spacing-2);
+  padding: var(--spacing-2) var(--spacing-3) var(--spacing-3);
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-cell);
+  background: var(--color-paper);
+}
+/* Over the box the card stands above it, after it in the focus order (the disclosure's content
+   follows its button); beside another field it follows the field, without its own frame. */
+.bottom > .box {
+  order: 1;
+}
+.bottom > .symbols {
+  order: 0;
+}
+.symbols:not(.bottom > .symbols) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.symbols-toggle {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.symbols-help {
+  margin: 0;
+  color: var(--color-ink2);
+  font: var(--font-weight-normal) var(--text-control) / var(--leading-normal) var(--font-text);
+  text-wrap: pretty;
+}
+.symbols-help code,
+.symbols-help .m-in {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+}
+.symbols-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+}
+.symbol {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-0-5);
+  min-width: var(--size-cell);
+  min-height: var(--size-cell);
+  padding: var(--spacing-1);
+  border-color: var(--color-line);
+  border-radius: var(--radius-control);
+  line-height: var(--leading-none);
+}
+.symbol-sign {
+  font-size: var(--text-math-large);
+}
+.symbol-ascii {
+  color: var(--color-ink2);
+  font-size: var(--text-sign);
 }
 .enter {
   flex: none;
@@ -4016,12 +4103,24 @@ table.keys th {
   /* The stage ends above the bottom box and the bar: its drawing, its sheets and its zoom
      stay in sight above them. */
   .stage-area > .stage {
-    bottom: calc(var(--size-views) + var(--size-button) + 2 * var(--spacing-2));
+    bottom: calc(
+      var(--size-views) +
+      var(--size-button) +
+      2 *
+      var(--spacing-2) +
+      var(--size-symbols)
+    );
   }
   /* The zoom stands a gap above the notes, which rise from the box over the stage's bottom
-     (`--size-bottom` is the notes and the box as measured). */
+     (`--size-bottom` is the notes, the symbols and the box as measured; the stage already ends
+     above the symbols). */
   .stage-ctl {
-    bottom: calc(var(--spacing-2) + var(--size-bottom) - var(--size-box-compact));
+    bottom: calc(
+      var(--spacing-2) +
+      var(--size-bottom) -
+      var(--size-box-compact) -
+      var(--size-symbols)
+    );
   }
   /* A popover, a panel and the list of views are sheets over the stage's bottom: the zoom waits
      under one, hidden, until it closes. */
