@@ -1531,10 +1531,21 @@ export function Dialog(props: { label: string; onClose: () => void; children: JS
   );
 }
 
-/** The toggles' place at the stage's top left: the calculus of the view shown. */
+/**
+ * The toggles' place at the stage's top left: the calculus of the view shown. Its height is
+ * measured onto the stage's area, so that the new tab view starts below the toggles, which wrap
+ * to two rows in a compact window.
+ */
 export function TogglesPlace(props: { prover: Prover; ui: Ui }) {
+  const measured = (el: HTMLDivElement) => {
+    const said = new ResizeObserver(() =>
+      el.parentElement?.style.setProperty("--size-toggles", `${el.offsetHeight}px`),
+    );
+    said.observe(el);
+    onCleanup(() => said.disconnect());
+  };
   return (
-    <div class="toggles-place">
+    <div class="toggles-place" ref={measured}>
       <Toggles prover={props.prover} ui={props.ui} />
     </div>
   );

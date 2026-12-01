@@ -583,6 +583,9 @@ board and the guide disagree, the guide holds.
   the suites were linear); a restored visit keeps its proofs' calculi. `SUITES[…].start` stays
   deduxit's default per suite (`suites.test.ts`). The tests' `start` chooses "Linear logic" on a
   fresh page, which is what its callers mean.
+- **The new tab view starts below the toggles** (`--size-toggles`, the toggles' height that
+  `TogglesPlace` measures onto `.stage-area`): ordinary logic's two rows of toggles covered the
+  first card on a phone.
 - **Keys** (`src/lib/keys.ts`, `keyAction`): the guide's table, a letter read by
   `KeyboardEvent.key`, nothing in a field (Escape leaves it), nothing with Alt (AltGr), nothing
   while composing; Settings' "Single keys" (`Settings.singleKeys`, on at first) turns off every

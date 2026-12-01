@@ -3708,6 +3708,10 @@ table.keys th {
   justify-content: center;
   gap: var(--spacing-6);
   padding: var(--spacing-5) var(--spacing-4) calc(var(--size-bottom) + 2 * var(--size-box-inset));
+  padding-top: max(
+    var(--spacing-5),
+    calc(var(--size-inset) + var(--size-toggles) + var(--spacing-2))
+  );
 }
 .logics {
   display: grid;
