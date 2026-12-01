@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@astrojs/solid-js": "7.1.5",
+    "@fontsource/atkinson-hyperlegible-mono": "5.3.0",
     "@fontsource/gentium-book-plus": "5.3.0",
     "@fontsource/ysabeau-office": "5.3.0",
     "astro": "7.4.11",

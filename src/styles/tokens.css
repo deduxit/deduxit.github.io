@@ -78,6 +78,9 @@
   --font-mono: ui-monospace, monospace;
   /* Every formula and rule name. */
   --font-math: "Euler Math", "Neo Euler", serif;
+  /* A formula as typed, and ASCII syntax in text: what is still ASCII in the mono face, each
+     symbol in the math font (formula.css). */
+  --font-formula: "Formula Mono", var(--font-math);
   /* The other math fonts Settings may set the formulas in. */
   --font-math-stix-two: "STIX Two Math", serif;
   --font-math-garamond: "Garamond-Math", serif;

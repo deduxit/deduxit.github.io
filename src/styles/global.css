@@ -3,10 +3,11 @@
 
 /*
  * The one stylesheet entry, imported by layouts/Base.astro: Tailwind v4
- * through its Vite plugin, the design tokens, then the page's own rules.
- * Astro writes it to a hashed file under /_astro/ (build.inlineStylesheets
- * is "never").
+ * through its Vite plugin, the design tokens, the face of typed formulas,
+ * then the page's own rules. Astro writes it to a hashed file under /_astro/
+ * (build.inlineStylesheets is "never").
  */
 @import "tailwindcss";
 @import "./tokens.css";
+@import "./formula.css";
 @import "./app.css";

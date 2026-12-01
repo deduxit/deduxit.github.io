@@ -99,7 +99,7 @@ function Setup(props: { prover: Prover }) {
             void props.prover.submit(p.id);
           }}
         >
-          Try {EXAMPLE}
+          Try <span class="m-in">{EXAMPLE}</span>
         </button>
       </p>
     </>

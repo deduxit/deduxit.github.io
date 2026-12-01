@@ -1397,6 +1397,23 @@ board and the guide disagree, the guide holds.
 - **Fonts**: Ysabeau Office (400, 500, 600) for the interface, Gentium Book Plus (700) for the
   word mark's neighbours and headings, from npm (`@fontsource/*`, OFL, served beside their
   licences: `licences.ts`, `modules/_checks/licences.py`); the math fonts are deduxit's.
+  Atkinson Hyperlegible Mono (400, latin) is the face of typed ASCII (below).
+- **A formula as typed is two faces** (`--font-formula`, `src/styles/formula.css`; the author,
+  2026-12-01, amending D25's "Euler Math … nowhere else"): what is still ASCII in Atkinson
+  Hyperlegible Mono, each symbol in the math font Settings chooses. `Formula Mono` is the mono
+  file under a `unicode-range` of ASCII and Latin-1 letters, so the browser takes every other
+  character from the next family, `--font-math`: one plain `<input>` shows both, with no layer
+  or `contenteditable`, and IME, selection, paste, mobile keyboards and screen readers stay the
+  browser's. Every ASCII character is in the range, linear logic's `! ? & ~ ^` too: they are
+  typed, and in ordinary logic `~` is still on its way to ¬ (the reviewer's finding; `¬ ± × ÷`
+  stay out). `size-adjust: 96%` levels its x-height with Euler's.
+  Chosen for its told-apart l, I, 1, O and 0 (atoms are single letters); a system monospace
+  could not do it (Linux's and Windows' carry ∀, ⊗ and → themselves, and `local()` faces are
+  not reliable across systems). `.m-in` is this face (the bottom box, the cut formula, the
+  witness, natural deduction's values, the box's problem, ASCII in the symbols' help); `.m` and
+  every drawing stay the math font. Text that only looks like math elsewhere (a label, a
+  message) takes `.m-in` too. `symbols.spec.ts` reads the faces' glyph counts from Chromium
+  (`CSS.getPlatformFontsForNode` on the field's shadow text).
 - **A rule label's button** grows to a control's size but stops at a formula's or a cut's button
   and halfway to the next label (`spread` in `src/lib/gap.ts`), so a label of a drawing fitted to
   a phone may be shorter than 44 pixels: `targets.spec.ts` accepts that only where it reaches a

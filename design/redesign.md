@@ -146,8 +146,13 @@ Rules:
 |---|---|
 | Gentium Book Plus, 700 | The word mark; a page's headings (Settings, a pack's title, the logics' names on the new tab view) |
 | Ysabeau Office, 400, 500 and 600 | All interface text |
-| The math font chosen in Settings (Euler Math at first), 400 only | Every formula, wherever it stands |
+| The math font chosen in Settings (Euler Math at first), 400 only | Every formula, wherever it stands, and each symbol of a formula being typed |
+| Atkinson Hyperlegible Mono, 400 | What is still ASCII in a formula being typed (the fields, `->` before it becomes →), and ASCII syntax in a sentence |
 | The system's monospace | What a text export writes |
+
+The author amended D25 on 2026-12-01: the math font is for what is
+already math. In a field the two faces share one line, character by
+character: `forall` is mono until it becomes ∀.
 
 Interface sizes are four: 12, 14, 15 and 16 pixels.
 

@@ -91,7 +91,7 @@ function Witness(props: { box: WitnessBox }) {
           </label>
           <input
             id="witness-term"
-            class="m"
+            class="m-in"
             type="text"
             spellcheck={false}
             autocomplete="off"

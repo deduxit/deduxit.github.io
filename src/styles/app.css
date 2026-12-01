@@ -43,12 +43,17 @@
   white-space: nowrap;
 }
 /* Math text in its font's one weight: a math font has no bold, so a
-   heavier weight around it would be faked by the browser. */
+   heavier weight around it would be faked by the browser. A formula as typed
+   (`m-in`: a field, its problem, ASCII syntax in a sentence) keeps what is
+   still ASCII in the mono face and each symbol in the math font. */
 .m,
 .m-in {
   font-family: var(--font-math);
   font-weight: var(--font-weight-normal);
   font-synthesis: none;
+}
+.m-in {
+  font-family: var(--font-formula);
 }
 .grow {
   flex: 1;
@@ -1449,7 +1454,7 @@ svg.sign {
   border: 0;
   background: none;
   color: var(--color-ink);
-  font: var(--font-weight-normal) var(--text-math-large) / var(--leading-none) var(--font-math);
+  font: var(--font-weight-normal) var(--text-math-large) / var(--leading-none) var(--font-formula);
 }
 .witness-field input:focus-visible {
   outline: none;
@@ -3581,7 +3586,7 @@ textarea {
   height: var(--size-enter);
   border: 0;
   background: none;
-  font: var(--font-weight-normal) var(--text-math) / var(--leading-none) var(--font-math);
+  font: var(--font-weight-normal) var(--text-math) / var(--leading-none) var(--font-formula);
 }
 .box .field:focus-visible {
   outline: none;

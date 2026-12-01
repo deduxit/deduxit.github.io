@@ -87,7 +87,7 @@ function SystemFSetup(props: { prover: Prover }) {
       </Show>
       <p class="row">
         <button type="button" class="btn" onClick={() => tryText(props.prover, SYSTEM_F_EXAMPLE)}>
-          Try {SYSTEM_F_EXAMPLE}
+          Try <span class="m-in">{SYSTEM_F_EXAMPLE}</span>
         </button>
       </p>
     </>
@@ -121,7 +121,7 @@ function UntypedSetup(props: { prover: Prover }) {
       </Show>
       <p class="row">
         <button type="button" class="btn" onClick={() => tryText(props.prover, example())}>
-          Try {example()}
+          Try <span class="m-in">{example()}</span>
         </button>
       </p>
     </>
@@ -158,11 +158,11 @@ function TypedSetup(props: { prover: Prover }) {
       </Show>
       <p class="row">
         <button type="button" class="btn" onClick={() => tryText(props.prover, example())}>
-          Try {example()}
+          Try <span class="m-in">{example()}</span>
         </button>
         <Show when={simple()}>
           <button type="button" class="btn" onClick={() => tryText(props.prover, TYPE_EXAMPLE)}>
-            Try {TYPE_EXAMPLE}
+            Try <span class="m-in">{TYPE_EXAMPLE}</span>
           </button>
         </Show>
       </p>

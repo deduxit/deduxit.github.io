@@ -329,7 +329,7 @@ function Building(props: { prover: Prover; name: string }) {
                         <label class="custom-field">
                           <span class="m">{needed}</span>
                           <input
-                            class="field"
+                            class="field m-in"
                             spellcheck={false}
                             autocomplete="off"
                             onInput={(event) => {

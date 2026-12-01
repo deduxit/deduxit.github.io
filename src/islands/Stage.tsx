@@ -1969,7 +1969,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                 : ""}
             </span>
             <input
-              class="field m"
+              class="field m-in"
               type="text"
               spellcheck={false}
               autocomplete="off"
