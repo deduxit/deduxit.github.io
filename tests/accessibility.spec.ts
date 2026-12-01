@@ -10,7 +10,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { goto, proveCommuted, start } from "./prover";
+import { goto, gotoLinear, proveCommuted, start } from "./prover";
 import {
   clausal,
   cutting,
@@ -27,8 +27,10 @@ import {
   packing,
   pixel,
   proving,
+  provingApart,
   reasons,
   restoring,
+  symbolling,
   touring,
   transforms,
   type Visit,
@@ -88,6 +90,12 @@ async function restored(page: Page, visit: Visit) {
   await restoring(page, visit);
 }
 
+/** A goal's two proofs made apart, on a page in linear logic. */
+async function apart(page: Page, visit: Visit) {
+  await gotoLinear(page);
+  await provingApart(page, visit);
+}
+
 /** The tools' panels and the list of views, on a proof closed. */
 async function panels(page: Page, visit: Visit) {
   await proveCommuted(page);
@@ -116,6 +124,7 @@ async function typeset(page: Page, visit: Visit) {
 const WALKS: readonly (readonly [string, (page: Page, visit: Visit) => Promise<void>])[] = [
   ["the other pages", pages],
   ["a proof and its popovers", proving],
+  ["a goal's proofs made apart", apart],
   ["the tools' panels and the list of views", panels],
   ["the Export panel", exporting],
   ["Settings, the keys, the guide and About", settled],
@@ -134,6 +143,7 @@ const WALKS: readonly (readonly [string, (page: Page, visit: Visit) => Promise<v
   ["the witness's box", witnessing],
   ["the countermodel view of a first-order sequent", countermodeling],
   ["the cut chooser and the elimination", cutting],
+  ["a formula field's symbols", symbolling],
   ["the stage in each math font", typeset],
   ["the frame at the window sizes where its regions met", windowSizes],
 ];

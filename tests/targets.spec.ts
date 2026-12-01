@@ -28,8 +28,10 @@ import {
   packing,
   pixel,
   proving,
+  provingApart,
   reasons,
   restoring,
+  symbolling,
   touring,
   transforms,
   type Visit,
@@ -127,6 +129,7 @@ async function measured(
 /** Every state of the page's walk, in order: a proof, the frame's panels and pages, the tour, restoring. */
 async function walk(page: Page, visit: Visit) {
   await proving(page, visit);
+  await provingApart(page, visit);
   await menus(page, visit);
   await framePages(page, visit);
   await touring(page, visit);
@@ -208,8 +211,16 @@ test("the frame's controls are targets of 24 by 24 pixels at least at every wind
   expect(await measured(page, 24, windowSizes)).toEqual([]);
 });
 
+test("a formula field's symbols are targets of 24 by 24 pixels at least", async ({ page }) => {
+  expect(await measured(page, 24, symbolling)).toEqual([]);
+});
+
 test.describe("at a phone's width", () => {
   test.use(pixel);
+
+  test("a formula field's symbols are 44 by 44 pixels at least", async ({ page }) => {
+    expect(await measured(page, 44, symbolling)).toEqual([]);
+  });
 
   test("the frame's controls are 44 by 44 pixels at least at every window size", async ({
     page,

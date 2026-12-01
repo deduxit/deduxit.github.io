@@ -98,7 +98,14 @@ export async function proving(page: Page, visit: Visit) {
   await page.getByRole("tab", { name: "Proof net" }).click();
   await visit("net");
   await page.getByRole("tab", { name: /^Classical linear logic/ }).click();
-  // Two proofs made apart of a goal's formulas, each in another order: the goal's menu offers both.
+}
+
+/**
+ * Two proofs made apart of a goal's formulas, each in another order: the goal's menu offers both.
+ * On a page in linear logic, after `proving` or on its own (a walk of its own since `proving`
+ * neared the time a test has).
+ */
+export async function provingApart(page: Page, visit: Visit) {
   await start(page, "A * B |- B * A", false);
   await rule(page, /^A⊥ ⅋ B⊥, formula/, "⅋");
   for (const apart of ["|- B * A, ~B, ~A", "|- ~B, B * A, ~A"]) {
@@ -527,6 +534,23 @@ export async function countermodeling(page: Page, visit: Visit) {
   await addView(page, "A model of your own");
   await expect(page.getByRole("region", { name: "Countermodel" })).toBeVisible();
   await visit("a structure of one's own");
+}
+
+/**
+ * The symbols of a formula field: the bottom box's card over a started proof, and the cut
+ * formula's own beside it.
+ */
+export async function symbolling(page: Page, visit: Visit) {
+  await start(page, "A * B |- B * A");
+  await page.getByRole("button", { name: "Symbols", exact: true }).click();
+  await expect(page.getByRole("toolbar", { name: "Symbols" })).toBeVisible();
+  await visit("the symbols");
+  await page.getByRole("button", { name: "Symbols", exact: true }).click();
+  await press(page, "Cut");
+  const chooser = page.getByRole("dialog", { name: "Cut" });
+  await chooser.getByRole("button", { name: "Symbols" }).click();
+  await expect(chooser.getByRole("toolbar", { name: "Symbols" })).toBeVisible();
+  await visit("the cut formula's symbols");
 }
 
 /** The cut chooser with a formula typed, and the elimination's panel stepping and at its end. */

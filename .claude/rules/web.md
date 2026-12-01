@@ -1497,7 +1497,8 @@ board and the guide disagree, the guide holds.
   4 seconds a state, the page's own work under one. GitHub's runner, with the other checks
   building beside the e2e, was 1.8 to 2.9 times slower on 2026-11-15: a walk of twelve states,
   about 33 seconds here, ran past CI's 60 twice, while the 20-second walks passed. So a long
-  walk is split, as `proving` and `menus` are. Time a walk with
+  walk is split, as `proving` and `menus` are, and `provingApart` from `proving` (19 s alone on
+  2026-12-01, past 30 s beside three other walks on four cores). Time a walk with
   `playwright test tests/accessibility.spec.ts -g NAME --workers 1` on idle cores; a slow
   runner is closest with `CI=1` (60 s, the runner's budget) on one core and four workers
   (`taskset -c N`, `--workers 4 --retries 0`), where the twelve-state walk failed and its
