@@ -576,6 +576,13 @@ board and the guide disagree, the guide holds.
   deduxit's JSON opens), and once it reads, the box writes it in signs (`inSigns`). The notes
   above it: the box's problem (with its place marked; the box takes the bad edge), the banner, a
   verdict, a notice (`ui.notice`, with an Undo where one exists, cleared by the next change).
+- **The first calculus is ordinary logic's** (`FIRST` in `suites.ts`, classical LK, as the new
+  tab view's "Ordinary logic" chooses it; the author, 2026-12-01): a visit starts in it when
+  nothing names a suite (`lastCalculus` at first and after `leave()`, the toggles' fallback). A
+  link keeps its own suite, and a link without `u=` is still linear (`link.ts`: links older than
+  the suites were linear); a restored visit keeps its proofs' calculi. `SUITES[…].start` stays
+  deduxit's default per suite (`suites.test.ts`). The tests' `start` chooses "Linear logic" on a
+  fresh page, which is what its callers mean.
 - **Keys** (`src/lib/keys.ts`, `keyAction`): the guide's table, a letter read by
   `KeyboardEvent.key`, nothing in a field (Escape leaves it), nothing with Alt (AltGr), nothing
   while composing; Settings' "Single keys" (`Settings.singleKeys`, on at first) turns off every

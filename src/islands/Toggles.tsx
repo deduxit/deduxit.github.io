@@ -31,6 +31,7 @@ import {
 import { CONDITION_WORDS, CONDITIONS, closure, SYSTEMS, systemOf, systemWords } from "../lib/modal";
 import {
   type Calculus as Chosen,
+  FIRST,
   isNatural,
   LOGICS,
   lambda,
@@ -67,7 +68,7 @@ const LOGIC_WORDS = {
 /** The toggles of the view shown, at the stage's top left: which calculus it is in, and a change of it. */
 export function Toggles(props: { prover: Prover; ui: Ui }) {
   const proof = () => props.prover.current();
-  const calculus = (): Chosen => proof()?.calculus ?? linear("classical");
+  const calculus = (): Chosen => proof()?.calculus ?? FIRST;
   const logic = () => {
     const c = calculus();
     return c.suite === "ordinary" ? c.logic : undefined;

@@ -117,7 +117,7 @@ test("a fitted goal's buttons lie over its formulas, and its line follows it as 
   // A long sequent fitted small, with the search's long reason over the bottom box.
   await page.goto("/");
   await newTab(page);
-  await calculus(page, ["Intuitionistic"]);
+  await calculus(page, ["Linear", "Intuitionistic"]);
   await page
     .getByRole("textbox", { name: "Sequent" })
     .fill("!(a -o a * a * a), !(a -o a), a |- a * (a + 0)");

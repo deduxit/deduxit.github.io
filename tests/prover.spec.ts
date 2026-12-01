@@ -12,6 +12,7 @@ import {
   exportEntry,
   goalMenu,
   goto,
+  gotoLinear,
   newTab,
   proveCommuted,
   rule,
@@ -27,6 +28,7 @@ test("the sequent field starts a proof, and marks where a sequent does not parse
 }) => {
   await goto(page);
   await expect(page.getByRole("textbox", { name: "Sequent" })).toBeFocused();
+  await calculus(page, ["Linear"]);
   await page.getByRole("textbox", { name: "Sequent" }).fill("A * * B");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toContainText("Unexpected * at column 5");
@@ -201,7 +203,7 @@ test("a goal with no proof is marked, and its ⊢ goes back to where every goal 
 test("the hint points at the next press from where the visitor is, and takes no step", async ({
   page,
 }) => {
-  await page.goto("/");
+  await gotoLinear(page);
   await page.getByRole("button", { name: "Guide", exact: true }).click();
   await start(page, "A * B |- B * A", false);
   const hint = tool(page, "Hint");
@@ -1049,7 +1051,7 @@ test("a net's view has the toggle Formulas or Compact where the calculus's toggl
 test("with the guide on, one sentence over the bottom box says what to press next", async ({
   page,
 }) => {
-  await page.goto("/");
+  await gotoLinear(page);
   await page.getByRole("button", { name: "Guide", exact: true }).click();
   await start(page, "A * B |- B * A", false);
   const line = page.locator(".guide-line");

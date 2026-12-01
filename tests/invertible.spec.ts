@@ -7,7 +7,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { goto, rule, start, tool } from "./prover";
+import { goto, gotoLinear, rule, start, tool } from "./prover";
 
 const SWITCH = "Apply invertible rules by themselves";
 
@@ -48,7 +48,7 @@ test("the switch's tip says what an invertible rule is and why it loses no proof
 test("with the switch on, undo takes back a step with the invertible steps after it", async ({
   page,
 }) => {
-  await goto(page);
+  await gotoLinear(page);
   await (await invertible(page)).check();
   await page.keyboard.press("Escape");
   await start(page, "|- (B par ~B) + A", false);
@@ -75,7 +75,7 @@ test("with the switch on, undo takes back a step with the invertible steps after
 test("with the switch on, the hint points past the invertible rules, at the split that comes next", async ({
   page,
 }) => {
-  await goto(page);
+  await gotoLinear(page);
   await (await invertible(page)).check();
   await page.keyboard.press("Escape");
   await start(page, "A * B |- B * A", false);

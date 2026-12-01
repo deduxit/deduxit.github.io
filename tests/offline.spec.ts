@@ -7,11 +7,11 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { closeGoal, goto, saveExport, start } from "./prover";
+import { calculus, closeGoal, goto, gotoLinear, saveExport, start } from "./prover";
 
-/** Opens the page and waits until the service worker controls it, its cache written. */
+/** Opens the page in linear logic and waits until the service worker controls it, its cache written. */
 async function controlled(page: Page) {
-  await goto(page);
+  await gotoLinear(page);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) {
@@ -26,6 +26,7 @@ test("after one visit the page proves a sequent with no network", async ({ page,
   await controlled(page);
   await context.setOffline(true);
   await page.reload();
+  await calculus(page, ["Linear"]);
   await page.getByRole("textbox", { name: "Sequent" }).fill("A * B |- B * A");
   await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
   await closeGoal(page);

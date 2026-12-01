@@ -150,6 +150,12 @@ export const ordinary = (logic: Logic, method: Method = "sequent"): Calculus => 
   logic,
 });
 
+/**
+ * The calculus a visit starts in when nothing names one (no link, nothing restored): ordinary
+ * logic, first in the page's order, as the new tab view's "Ordinary logic" chooses it.
+ */
+export const FIRST: Calculus = ordinary("classical");
+
 /** Whether a calculus proves its sequent by natural deduction. */
 export const isNatural = (c: Calculus): boolean => c.method === "natural";
 

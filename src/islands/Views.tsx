@@ -14,7 +14,15 @@ import { failure, type Failure } from "../lib/deduxit";
 import { ONE_WORLD } from "../lib/kripke";
 import { isOrdinary, type OrdinarySession, type SequentForm, sequentText } from "../lib/ordinary";
 import { blank, isFirstOrder, rootOf, signatureOf } from "../lib/structure";
-import { intuitionistic, isNatural, linear, type Logic, ordinary, suite } from "../lib/suites";
+import {
+  FIRST,
+  intuitionistic,
+  isNatural,
+  linear,
+  type Logic,
+  ordinary,
+  suite,
+} from "../lib/suites";
 import {
   agreementWords,
   type Comparison,
@@ -285,7 +293,7 @@ export function entries(prover: Prover, ui: Ui): readonly Entry[] {
     {
       group: "Prove",
       view: "copy",
-      badge: cellName(c ?? linear("classical")),
+      badge: cellName(c ?? FIRST),
       name: "A copy of this proof",
       there: false,
       why: p?.session || p?.modal?.outcome ? null : "Enter the sequent first.",

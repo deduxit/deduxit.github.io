@@ -99,6 +99,7 @@ import { SETTINGS_KEY } from "../lib/storage";
 import {
   type Calculus,
   custom,
+  FIRST,
   linear,
   type Logic,
   modal,
@@ -758,7 +759,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
   const lent: Partial<Settings> = {};
   const [aside, setAsideShelf] = createSignal<Shelf | undefined>(undefined);
   /** The calculus last chosen in this visit, which a new empty tab starts in. */
-  const [lastCalculus, setLastCalculus] = createSignal<Calculus>(linear("classical"));
+  const [lastCalculus, setLastCalculus] = createSignal<Calculus>(FIRST);
   const [busy, setBusy] = createSignal(false);
   /**
    * What a course pack bars, by proof: a change of the sequent or the calculus, the reason said,
@@ -2048,14 +2049,14 @@ export function createProver(say: (text: string) => void = () => undefined) {
 
     /**
      * Before a link pasted into the open page is opened, as a new load would: stops the work
-     * under way, closes every proof and starts a new visit in classical linear logic, so that
+     * under way, closes every proof and starts a new visit in the first calculus, so that
      * the closed proofs are set aside to restore with those set aside before.
      */
     leave() {
       if (busy()) api.cancel();
       save();
       visit = freshId();
-      setLastCalculus(linear("classical"));
+      setLastCalculus(FIRST);
       batch(() => {
         setStore("proofs", []);
         setStore("active", null);

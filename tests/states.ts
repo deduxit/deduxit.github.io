@@ -13,6 +13,7 @@ import {
   closeGoal,
   goalMenu,
   goto,
+  gotoLinear,
   newTab,
   proveCommuted,
   rule,
@@ -51,7 +52,7 @@ async function guide(page: Page) {
  * with its reason, the premises of a split, the goal's menu, a hint, and a proof closed and its net.
  */
 export async function proving(page: Page, visit: Visit) {
-  await goto(page);
+  await gotoLinear(page);
   await visit("new tab");
   await page.getByRole("textbox", { name: "Sequent" }).fill("A *");
   await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
@@ -139,7 +140,7 @@ export async function menus(page: Page, visit: Visit) {
  */
 export async function windowSizes(page: Page, visit: Visit) {
   await page.setViewportSize({ width: 700, height: 900 });
-  await goto(page);
+  await gotoLinear(page);
   await visit("new tab, a medium window");
   await start(page, "A * B |- B * A", false);
   await tool(page, "Close all").click();

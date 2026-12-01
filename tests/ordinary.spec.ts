@@ -9,7 +9,17 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { calculus, closeGoal, goalMenu, goto, newTab, saveExport, switches, tool } from "./prover";
+import {
+  calculus,
+  closeGoal,
+  goalMenu,
+  goto,
+  gotoLinear,
+  newTab,
+  saveExport,
+  switches,
+  tool,
+} from "./prover";
 
 /** The chosen sequent's proof, its cell in the rail, whose hover names its calculus. */
 const mark = (page: Page) =>
@@ -292,7 +302,7 @@ test("the structural switch with a goal open marks and buttons that goal in the 
 test("an ordinary goal is proved apart, never with a proof made in a linear tab", async ({
   page,
 }) => {
-  await goto(page);
+  await gotoLinear(page);
   await page.getByRole("textbox", { name: "Sequent" }).fill("a |- a");
   await calculus(page, ["Intuitionistic"]);
   await page.getByRole("textbox", { name: "Sequent" }).press("Enter");

@@ -8,7 +8,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { addView, closeGoal, goto, newTab, proved, start, tool } from "./prover";
+import { addView, closeGoal, goto, gotoLinear, newTab, proved, start, tool } from "./prover";
 
 test("the new tab view offers four logics, and a sequent entered becomes a chip", async ({
   page,
@@ -38,7 +38,7 @@ test("the new tab view offers four logics, and a sequent entered becomes a chip"
 test("a text that is no sequent marks the box and says why above it, until it is typed again", async ({
   page,
 }) => {
-  await goto(page);
+  await gotoLinear(page);
   const box = page.getByRole("textbox", { name: "Sequent" });
   await box.fill("A *");
   await box.press("Enter");
@@ -306,7 +306,7 @@ test("with the page open in another tab, the new tab view offers Restore N proof
 });
 
 test("Open a file opens its sequent, and the note names the file", async ({ page }) => {
-  await goto(page);
+  await gotoLinear(page);
   await page.locator(".new-tab input[type=file]").setInputFiles({
     name: "sequent.txt",
     mimeType: "text/plain",
@@ -319,7 +319,7 @@ test("Open a file opens its sequent, and the note names the file", async ({ page
 test("a file dropped under the top row opens, the dashed frame saying so while it is held", async ({
   page,
 }) => {
-  await goto(page);
+  await gotoLinear(page);
   const drop = await page.evaluateHandle(() => {
     const data = new DataTransfer();
     data.items.add(new File(["A * B |- B * A"], "dropped.txt", { type: "text/plain" }));

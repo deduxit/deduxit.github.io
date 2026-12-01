@@ -13,15 +13,28 @@ export async function goto(page: Page) {
   await expect(page.getByRole("textbox", { name: "Sequent" })).toBeVisible();
 }
 
+/**
+ * Opens the page in linear logic, for a test of linear sequents: a first visit opens on ordinary
+ * logic, and a page that restored earlier proofs by itself shows them, not the new tab view.
+ */
+export async function gotoLinear(page: Page) {
+  await goto(page);
+  const logics = page.getByRole("region", { name: "New sequent" });
+  if (await logics.isVisible()) await logics.getByRole("button", { name: "Linear logic" }).click();
+}
+
 /** Opens the new tab view from the top row's "+". */
 export async function newTab(page: Page) {
   await page.getByRole("button", { name: "New sequent", exact: true }).click();
   await expect(page.getByRole("region", { name: "New sequent" })).toBeVisible();
 }
 
-/** Starts a sequent: on a fresh page, or as a new sequent beside the open ones. */
+/**
+ * Starts a sequent: on a fresh page in linear logic (a first visit opens on ordinary logic), or
+ * as a new sequent beside the open ones, in the calculus chosen last.
+ */
 export async function start(page: Page, sequent: string, fresh = true) {
-  if (fresh) await goto(page);
+  if (fresh) await gotoLinear(page);
   else await newTab(page);
   await page.getByRole("textbox", { name: "Sequent" }).fill(sequent);
   await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
