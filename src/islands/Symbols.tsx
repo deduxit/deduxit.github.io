@@ -121,8 +121,9 @@ const named = (f: Form) =>
 /**
  * The symbols of a field's calculus, shown under its disclosure button: a sentence on what to
  * type, and a toolbar (one stop of Tab, the arrow keys move) whose buttons insert each
- * connective and quantifier at the field's caret. A press with the pointer leaves the focus in
- * the field. Over the stage (`stage`), the card shortens it.
+ * connective and quantifier at the field's caret, its symbol in the math font (a connective is
+ * math, `0` and `&` too) over its ASCII form in the field's face. A press with the pointer leaves
+ * the focus in the field. Over the stage (`stage`), the card shortens it.
  */
 export function SymbolBar(props: {
   id: string;
@@ -176,7 +177,7 @@ export function SymbolBar(props: {
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => insert(props.field(), f.symbol)}
             >
-              <span class="symbol-sign m-in">{f.symbol}</span>
+              <span class="symbol-sign m">{f.symbol}</span>
               <Show when={f.ascii !== f.symbol}>
                 {" "}
                 <span class="symbol-ascii m-in">{f.ascii}</span>

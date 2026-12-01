@@ -458,7 +458,9 @@ the page reads.
   opens a card between the notes and the box (after the box in the DOM, so after Enter in the
   focus order, set above it by `order`): two sentences on what to type, then a toolbar
   (APG's: one stop of Tab, the arrow keys, Home and End) of 44-pixel buttons, the symbol over
-  its ASCII form, named `symbol ascii, name`. A press inserts at the field's caret over its
+  its ASCII form, named `symbol ascii, name`. The symbol is `.m`, the math font, whatever it is
+  (`0`, `&`: a connective is math, and the mono face's slashed zero read as ∅ there); its ASCII
+  line and the field are `.m-in`. A press inserts at the field's caret over its
   selection through the same write: the pointer's keeps the focus in the field
   (`mousedown` prevented), the keyboard's gives it back to the field. Greek letters have no
   buttons (the brief). The open card shortens the stage by its height (`--size-symbols`, which

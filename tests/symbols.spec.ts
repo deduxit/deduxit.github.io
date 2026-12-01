@@ -242,6 +242,10 @@ test("the palette, collapsed at first, inserts each symbol of the suite at the c
   await calculus(page, ["Linear"]);
   await expect(bar.getByRole("button")).toHaveCount(15);
   await expect(bar.getByRole("button", { name: "⅋ |, par" })).toBeVisible();
+  // A connective is math, an ASCII one too: its sign is in the math font, its ASCII form not.
+  const zero = bar.getByRole("button", { name: "0, zero" }).locator(".symbol-sign");
+  await expect(zero).toHaveCSS("font-family", /^"Euler Math"/);
+  await expect(bar.locator(".symbol-ascii").first()).toHaveCSS("font-family", /^"Formula Mono"/);
   await calculus(page, ["Modal logic"]);
   await expect(bar.getByRole("button", { name: "□ [], necessarily" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "◇ <>, possibly" })).toBeVisible();
