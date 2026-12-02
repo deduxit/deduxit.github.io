@@ -24,7 +24,7 @@ describe("the suite registry", () => {
         name: string;
         calls: string;
         term: string;
-        parameters: { name: string; values: string[]; default: string }[];
+        parameters: { name: string; values: string[]; default?: string }[];
       }[];
     };
     for (const suite of SUITES) {
@@ -36,9 +36,12 @@ describe("the suite registry", () => {
       const parameter = theirs?.parameters.find((p) => p.name === suite.parameter);
       expect(parameter, `${suite.key}'s ${suite.parameter}`).toBeDefined();
       // The page offers a part of deduxit's values (the linear suite's cyclic and Lambek modes
-      // are not on the page), and a new tab starts in deduxit's default.
+      // are not on the page), and a new tab starts in deduxit's default where it names one; the
+      // linear, ordinary and modal suites name none, and the page's start is one of their values.
       for (const value of suite.values) expect(parameter?.values).toContain(value);
-      expect(parameterOf(suite.start)).toBe(parameter?.default);
+      if (parameter?.default !== undefined)
+        expect(parameterOf(suite.start)).toBe(parameter.default);
+      else expect(parameter?.values).toContain(parameterOf(suite.start));
     }
   });
 

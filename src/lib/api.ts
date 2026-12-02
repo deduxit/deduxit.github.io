@@ -65,7 +65,8 @@ export interface About {
     readonly parameters: readonly {
       readonly name: string;
       readonly values: readonly string[];
-      readonly default: string;
+      /** Where deduxit starts the suite on its own; the linear, ordinary and modal suites name none. */
+      readonly default?: string;
     }[];
     readonly settings: readonly string[];
     /** The name of its call for a finished proof's λ-term, or null for a suite without terms. */

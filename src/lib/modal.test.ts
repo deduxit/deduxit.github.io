@@ -34,11 +34,11 @@ const ROW: Model = {
 describe("the systems", () => {
   it("are deduxit's fifteen, in its order, K first", () => {
     const about = JSON.parse(deduxit.about()) as {
-      suites: { suite: string; parameters: { values: string[]; default: string }[] }[];
+      suites: { suite: string; parameters: { values: string[] }[] }[];
     };
     const modal = about.suites.find((s) => s.suite === "modal");
     expect(modal?.parameters[0]?.values).toEqual(SYSTEM_NAMES);
-    expect(modal?.parameters[0]?.default).toBe("K");
+    expect(modal?.parameters[0]?.values[0]).toBe("K");
   });
 
   it("are reached from their own conditions, and from what follows from them", () => {
