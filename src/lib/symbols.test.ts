@@ -88,6 +88,8 @@ describe("typing turns each ASCII form into its symbol", () => {
     expect(typed("\\lambda. lambda", untyped)).toBe("λlambda. lambda");
     expect(typed("\\to. to", lambda("simple"))).toBe("λto. to");
     expect(typed("\\f:\\alpha -> b. f", lambda("simple"))).toBe("λf:α → b. f");
+    // `\/` is no name: it turns at once, a letter right after it too.
+    expect(typed("\\x:a \\/b. x", lambda("simple"))).toBe("λx:a ∨b. x");
     expect(typed("lambda x. x ", untyped)).toBe("λ x. x ");
     expect(typed("Lambda X. \\x:X. x", lambda("system_f"))).toBe("Λ X. λx:X. x");
     // Elsewhere the name is the letter, once a character that ends it follows.

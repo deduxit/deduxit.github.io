@@ -478,9 +478,13 @@ the page reads.
   false, `follow` places it by script at every frame while open (an anchor may move without an
   event, as the cut's popover does after a resize; Floating UI's `autoUpdate` has the same
   mode). Not the Popover API: its top layer would cover the page's tip (`.tip`), which shows
-  each button's spellings. Escape (on the card or in the field, before the field's own) and a
-  press outside the card, its field and its button close it, the focus back in the field; a
-  press on the toggles is outside, so a suite chosen closes it. The disclosure button
+  each button's spellings. Escape on the card, in its field (the group's field focused last, as
+  it is now) or on its button closes it, the focus back in the field (a `keydown` listener on
+  the document in the capture phase, so before the field's or the stage's own Escape). A press
+  outside the card, its field and its button closes it too; the focus goes back to the field
+  where it was in the card or the field and the press left it on nothing (a blank spot), and
+  stays where a press on a control put it. A press on the toggles is outside, so a suite chosen
+  closes it. The disclosure button
   (`aria-expanded`, the `symbols` sign; the box's between the field and Enter, shown where the
   suite has forms) is collapsed on each load; the card is after Enter in the DOM, so in the
   focus order. A toolbar (APG's: one stop of Tab, the arrow keys, Home and End) of 44-pixel

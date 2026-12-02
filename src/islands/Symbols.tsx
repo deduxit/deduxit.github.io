@@ -166,9 +166,10 @@ function follow(card: HTMLElement, anchor: HTMLElement, above: boolean): () => v
  * Tab, the arrow keys move) whose buttons insert each connective and quantifier at the field's
  * caret, in the math font. Each button is named by what its symbol is, and its tip lists the
  * ways to type it. The card lies over the page by its anchor (the bottom box: over it; another
- * field's button: under it, over it where there is no room), moving nothing; Escape and a press
- * outside it close it (`close`), the focus going back to the field. A press with the pointer
- * leaves the focus in the field.
+ * field's button: under it, over it where there is no room), moving nothing. Escape (on the
+ * card, in the field or on the button) closes it (`close`), the focus going back to the field;
+ * so does a press outside, the focus back in the field unless the press took it. A press on a
+ * symbol with the pointer leaves the focus in the field.
  */
 export function SymbolBar(props: {
   id: string;
@@ -190,29 +191,39 @@ export function SymbolBar(props: {
       card.style.setProperty("position-anchor", name);
       onCleanup(() => anchor.style.removeProperty("anchor-name"));
     } else if (anchor) onCleanup(follow(card, anchor, !!props.above));
-    // A press outside the card, its field and its button closes it.
-    const pressed = (event: PointerEvent) => {
-      const target = event.target as Node;
+    /** Whether a node is the card's own: the card, its field (as it is now) or its button. */
+    const own = (node: Node | null) => {
       const toggle = document.querySelector(`[aria-controls="${props.id}"]`);
-      if (card.contains(target) || props.field()?.contains(target) || toggle?.contains(target))
-        return;
-      const within = card.contains(document.activeElement);
-      props.close();
-      if (within) props.field()?.focus({ preventScroll: true });
+      return (
+        !!node &&
+        (card.contains(node) || !!props.field()?.contains(node) || !!toggle?.contains(node))
+      );
     };
-    // Escape in the field closes the card first, before the field's own Escape.
+    // A press outside closes it. Where the press leaves the focus on nothing (a blank spot) and
+    // it was in the card or the field, it goes back to the field; a press on a control keeps it.
+    const pressed = (event: PointerEvent) => {
+      if (own(event.target as Node)) return;
+      const field = props.field();
+      const had = card.contains(document.activeElement) || document.activeElement === field;
+      props.close();
+      if (had)
+        setTimeout(() => {
+          const now = document.activeElement;
+          if (!now || now === document.body) field?.focus({ preventScroll: true });
+        });
+    };
+    // Escape on the card, in its field or on its button closes it first, before their own.
     const escaped = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || !own(event.target as Node)) return;
       event.preventDefault();
       event.stopPropagation();
       shut();
     };
-    const field = props.field();
     document.addEventListener("pointerdown", pressed, true);
-    field?.addEventListener("keydown", escaped);
+    document.addEventListener("keydown", escaped, true);
     onCleanup(() => {
       document.removeEventListener("pointerdown", pressed, true);
-      field?.removeEventListener("keydown", escaped);
+      document.removeEventListener("keydown", escaped, true);
     });
   };
   return (
@@ -223,13 +234,7 @@ export function SymbolBar(props: {
       data-place={props.above ? "above" : "below"}
       role="toolbar"
       aria-label="Symbols"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          shut();
-        } else rove(event, false);
-      }}
+      onKeyDown={(event) => rove(event, false)}
       onFocusIn={(event) => {
         for (const b of event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-rove]"))
           b.tabIndex = b === event.target ? 0 : -1;

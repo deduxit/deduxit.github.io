@@ -274,8 +274,8 @@ export function replacement(text: string, caret: number, c: Calculus): Replaceme
   const longer = (prefix: string) =>
     all.some((s) => s.text.length > prefix.length && s.text.startsWith(prefix));
   const prefixOfAny = (prefix: string) => all.some((s) => s.text.startsWith(prefix));
-  /** A spelling replaced only at the character after it: a name. */
-  const waits = (s: Spelling) => s.word || (binds(c) && s.text.length > 1 && s.text[0] === "\\");
+  /** A spelling replaced only at the character after it: a name (in lambda-terms `\to` too). */
+  const waits = (s: Spelling) => s.word || (binds(c) && /^\\\p{L}+$/u.test(s.text));
 
   // A spelling complete at the caret, which no longer one could extend.
   const complete = all

@@ -346,19 +346,26 @@ test("the open palette lies over the page and moves nothing; Escape and a press 
   await expect(card).toBeHidden();
   await expect(field(page)).toBeFocused();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  // Escape on its button, just pressed, closes it, the focus going to the field.
+  await toggle.click();
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(field(page)).toBeFocused();
   // Escape in the field closes it first, the field keeping the focus.
   await toggle.click();
   await field(page).focus();
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   await expect(field(page)).toBeFocused();
-  // A press outside closes it; a press in the field does not.
+  // A press outside closes it; a press in the field does not. On a blank spot of the stage the
+  // focus goes back to the field.
   await toggle.click();
   await field(page).click();
   await expect(card).toBeVisible();
-  // An empty spot of the stage, left of the drawing.
   await page.mouse.click(4, 400);
   await expect(card).toBeHidden();
+  await expect(field(page)).toBeFocused();
   expect(await where()).toEqual(before);
 });
 
@@ -440,4 +447,8 @@ test("the cut formula and natural deduction's values have symbols of their own",
   await form.getByRole("button", { name: "Symbols" }).click();
   await form.getByRole("button", { name: "and", exact: true }).click();
   await expect(value).toHaveValue("b → c∧");
+  // Escape in the field the group focused last closes the card.
+  await value.press("Escape");
+  await expect(form.getByRole("toolbar", { name: "Symbols" })).toBeHidden();
+  await expect(value).toBeFocused();
 });
