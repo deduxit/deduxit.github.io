@@ -495,7 +495,10 @@ the page reads.
   (`mousedown` prevented), the keyboard's gives it back to the field. axe and the target-size
   walks pass with the card over a phone's stage. The cut formula and natural deduction's values
   (backward and forward) replace as typed and have a palette of their own (`SymbolsDisclosure`,
-  inserting into the group's field focused last, `lastField`); the witness (a term) and a
+  inserting into the group's field focused last, `lastField`). The cut's button is its sign
+  alone beside the field (`icon`, the box's size): on a row of its own the box grew taller, and
+  where the stage's top left no room above the premises the box was clamped over the goal's
+  formulas, which `cut.spec.ts` then could not press (3 runs of 4 failed). The witness (a term) and a
   calculus of one's own's values (its rule file's syntax) take the math font alone.
 
 ## The step tree (`src/lib/steps.ts`)

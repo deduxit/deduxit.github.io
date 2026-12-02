@@ -1670,6 +1670,15 @@ svg.sign {
 .cut-box .cut-field {
   margin: 0;
 }
+/* The field and its symbols' button on one row. */
+.cut-row {
+  display: flex;
+  align-items: end;
+  gap: var(--spacing-1);
+}
+.cut-row .cut-field {
+  flex: 1;
+}
 
 /* An open goal on the drawing: a dashed lapis line where its rule will go, two pixels on the
    screen at every zoom, and its ⊢'s button. Once the search shows the goal has no proof, the

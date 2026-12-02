@@ -145,9 +145,14 @@ function follow(card: HTMLElement, anchor: HTMLElement, above: boolean): () => v
     const fitsBelow = window.innerHeight - a.bottom >= height + gap;
     const fitsAbove = a.top >= height + gap;
     const up = above ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove;
+    // Its start at the anchor's start, or its end at the anchor's end where the window ends
+    // first (`above` the other way round), as `flip-inline` does; then kept in the window.
+    const atStart = a.left + width <= innerWidth - gap;
+    const atEnd = a.right - width >= gap;
+    const toEnd = above ? atEnd || !atStart : !atStart && atEnd;
     const left = Math.max(
       gap,
-      Math.min(above ? a.right - width : a.left, innerWidth - width - gap),
+      Math.min(toEnd ? a.right - width : a.left, innerWidth - width - gap),
     );
     const top = `${up ? a.top - height - gap : a.bottom + gap}px`;
     if (card.style.top !== top) card.style.top = top;
@@ -268,6 +273,8 @@ export function SymbolsDisclosure(props: {
   id: string;
   calculus: Calculus;
   field: () => HTMLInputElement | undefined;
+  /** Its sign alone, the size of the box's: beside the field, where a row more would be in the way. */
+  icon?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
   let button: HTMLButtonElement | undefined;
@@ -276,13 +283,17 @@ export function SymbolsDisclosure(props: {
       <button
         ref={button}
         type="button"
-        class="btn symbols-toggle"
+        class={props.icon ? "box-symbols" : "btn symbols-toggle"}
+        aria-label={props.icon ? "Symbols" : undefined}
+        data-tip={props.icon ? "Symbols" : undefined}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? props.id : undefined}
         onClick={() => setOpen(!open())}
       >
         <Sign name="symbols" />
-        <span>Symbols</span>
+        <Show when={!props.icon}>
+          <span>Symbols</span>
+        </Show>
       </button>
       <Show when={open()}>
         <SymbolBar

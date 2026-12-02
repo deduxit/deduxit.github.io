@@ -1961,46 +1961,51 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
           role="dialog"
           aria-label="Cut"
         >
-          <label class="cut-field">
-            <span class="sub">
-              The cut formula
-              {proof()?.calculus.suite === "linear" &&
-              intuitionistic(
-                proof()?.calculus ?? { suite: "linear", method: "sequent", mode: "classical" },
-              )
-                ? ", in intuitionistic logic"
-                : ""}
-            </span>
-            <input
-              ref={(el) => {
-                cutField = el;
-                symbolField(el, () => proof()?.calculus);
-              }}
-              class="field m-in"
-              type="text"
-              spellcheck={false}
-              autocomplete="off"
-              aria-invalid={cutSaid() ? "true" : undefined}
-              aria-describedby={cutSaid() ? "cut-problem" : undefined}
-              value={cutText()}
-              onInput={(event) => typeCut(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void applyCut();
-                }
-              }}
-            />
-          </label>
+          {/* The symbols' button beside the field: a row more would let the box cover the goal. */}
+          <div class="cut-row">
+            <label class="cut-field">
+              <span class="sub">
+                The cut formula
+                {proof()?.calculus.suite === "linear" &&
+                intuitionistic(
+                  proof()?.calculus ?? { suite: "linear", method: "sequent", mode: "classical" },
+                )
+                  ? ", in intuitionistic logic"
+                  : ""}
+              </span>
+              <input
+                ref={(el) => {
+                  cutField = el;
+                  symbolField(el, () => proof()?.calculus);
+                }}
+                class="field m-in"
+                type="text"
+                spellcheck={false}
+                autocomplete="off"
+                aria-invalid={cutSaid() ? "true" : undefined}
+                aria-describedby={cutSaid() ? "cut-problem" : undefined}
+                value={cutText()}
+                onInput={(event) => typeCut(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void applyCut();
+                  }
+                }}
+              />
+            </label>
+            <Show when={proof()?.calculus}>
+              {(c) => (
+                <SymbolsDisclosure id="cut-symbols" calculus={c()} field={() => cutField} icon />
+              )}
+            </Show>
+          </div>
           <Show when={cutSaid()}>
             {(said) => (
               <p class="sub warn" id="cut-problem" role="alert">
                 <span class="kw">{said().keyword}</span> {said().sentence}
               </p>
             )}
-          </Show>
-          <Show when={proof()?.calculus}>
-            {(c) => <SymbolsDisclosure id="cut-symbols" calculus={c()} field={() => cutField} />}
           </Show>
         </div>
       </Show>

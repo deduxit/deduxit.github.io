@@ -393,10 +393,12 @@ for (const [how, fallback] of [
       const a = await toggle.boundingBox();
       const c = await card.boundingBox();
       if (!a || !c) return false;
-      // Under the button or over it, a small gap between, its start at the button's.
+      // Under the button or over it, a small gap between, its start at the button's start or,
+      // where the window ends first, its end at the button's end.
       const below = Math.abs(c.y - (a.y + a.height) - 4) <= 1;
       const above = Math.abs(a.y - (c.y + c.height) - 4) <= 1;
-      return (below || above) && Math.abs(c.x - a.x) <= 1;
+      const flush = Math.abs(c.x - a.x) <= 1 || Math.abs(c.x + c.width - (a.x + a.width)) <= 1;
+      return (below || above) && flush;
     };
     await expect.poll(attached).toBe(true);
     // The window narrows and the dialog moves: the card stays with its button.
