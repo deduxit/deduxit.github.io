@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { MODES } from "./deduxit";
 import {
   displayed,
+  formulaText,
   lost,
   modeWords,
   pretty,
@@ -39,6 +40,9 @@ describe("the tab's sequent", () => {
     expect(displayed("|- ~A | A, bot, top")).toBe("⊢ A⊥ ⅋ A, ⊥, ⊤");
     expect(displayed("~(A * ~B) |- ~~C, ~!D")).toBe("(A ⊗ B⊥)⊥ ⊢ C⊥⊥, (!D)⊥");
     expect(displayed("A, A -o B |- B")).toBe("A, A ⊸ B ⊢ B");
+    // A name of Greek letters, sub- or superscripts takes its dual whole.
+    expect(displayed("~p₁, ~α, ~A² |- B")).toBe("p₁⊥, α⊥, A²⊥ ⊢ B");
+    expect(formulaText("~p₁ | ~αᵢ")).toBe("p₁⊥ | αᵢ⊥");
     expect(displayed("exists y. forall x. r(x, y) |- forall x. exists y. r(x, y)")).toBe(
       "∃y. ∀x. r(x, y) ⊢ ∀x. ∃y. r(x, y)",
     );

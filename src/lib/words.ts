@@ -395,7 +395,7 @@ export function displayed(input: string): string {
         else if (rest[end] === ")" && --depth === 0) break;
       }
       end++;
-    } else end += /^[A-Za-z0-9_']*/.exec(rest.slice(end))?.[0].length ?? 0;
+    } else end += /^[\p{L}\p{N}_']*/u.exec(rest.slice(end))?.[0].length ?? 0;
     end += /^⊥*/.exec(rest.slice(end))?.[0].length ?? 0;
     const operand = rest.slice(0, end).trim();
     if (!operand) continue;
@@ -406,9 +406,12 @@ export function displayed(input: string): string {
   return text;
 }
 
-/** A formula as the library writes it, with each negated atom as `A⊥`, as the drawing sets it. */
+/**
+ * A formula as the library writes it, with each negated atom as `A⊥`, as the drawing sets it: an
+ * atom's name of any letters and digits, Greek and sub- and superscripts too (`~p₁` is `p₁⊥`).
+ */
 export function formulaText(text: string): string {
-  return text.replace(/~([A-Za-z0-9_']+)/g, "$1⊥");
+  return text.replace(/~([\p{L}\p{N}_']+)/gu, "$1⊥");
 }
 
 /** A goal's formula as the page shows it: as its reading writes it, else its one-sided text in signs. */

@@ -435,8 +435,10 @@ the page reads.
   turns with it at the trigger: `_` and digits below the line (`p_1` `p₁`), `^` and digits above
   (`A^2` `A²`; `^` alone stays linear logic's negation), `_` and an index letter `i j k m n`
   below (`pᵢ`, Unicode's own subscripts), a Greek name with its script (`alpha_1` `α₁`). Only
-  those letters, so that `is_a` or `has_x` stays the name typed; Unicode lacks most subscript
-  letters anyway, and those it has are `XID_Continue`, which deduxit reads. Not in lambda-terms
+  those letters, the index letters of mathematics, so that `is_a` or `has_x` stays the name
+  typed (Unicode has 18 of the 26 below the line, all `XID_Continue`, which deduxit reads; it
+  lacks b c d f g q w y z). The page's dual (`formulaText`, `displayed` in `words.ts`) takes such
+  a name whole: `~p₁` is `p₁⊥`. Not in lambda-terms
   (`scripted`): there deduxit reads `x₁` as the variable `x1`, so `x_1` would turn into another
   name than the one typed. A scripted name is another atom than its ASCII form (`p₁` is not
   `p_1` or `p1`), as typing always gives it. Backspace gives back what was typed less its last
