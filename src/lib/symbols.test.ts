@@ -4,7 +4,15 @@
 import { describe, expect, it } from "vitest";
 import type { LambdaCalculus } from "./lambda";
 import { type Calculus, lambda, linear, modal, ordinary } from "./suites";
-import { type Form, formsOf, LETTERS, paletteOf, replacement } from "./symbols";
+import {
+  type Form,
+  formsOf,
+  LETTERS,
+  lettersOf,
+  paletteOf,
+  replacement,
+  spellingsOf,
+} from "./symbols";
 import { deduxit } from "./testing";
 
 /** The field's text after typing `keys` one by one, each replacement made as it comes. */
@@ -41,35 +49,70 @@ describe("typing turns each ASCII form into its symbol", () => {
     expect(typed(keys, c)).toBe(shown);
   });
 
-  it("writes a letter as soon as its name after a backslash is complete", () => {
+  it("writes a letter by its name, as a whole word or after a backslash", () => {
     expect(typed("\\alpha, \\Omega |- \\aleph", CLASSICAL)).toBe("α, Ω ⊢ ℵ");
     expect(typed("\\pi \\Pi \\psi \\beth \\gimel \\daleth", LINEAR)).toBe("π Π ψ ℶ ℷ ℸ");
-    // Without the backslash a name is an atom.
-    expect(typed("alpha, beta |- pi", CLASSICAL)).toBe("alpha, beta ⊢ pi");
+    expect(typed("alpha, Alpha |- pi ", CLASSICAL)).toBe("α, Α ⊢ π ");
+    expect(typed("aleph beth gimel daleth ", LINEAR)).toBe("ℵ ℶ ℷ ℸ ");
+    // Only a whole name: within a longer name, or before a digit, `_` or `'`, it is typed as is.
+    expect(typed("alphabet, betas, p_1, pi1, pi' |- api ", CLASSICAL)).toBe(
+      "alphabet, betas, p_1, pi1, pi' ⊢ api ",
+    );
+  });
+
+  it("writes a connective by its name, as a whole word or after a backslash", () => {
+    expect(typed("not a and b or c |- \\neg a \\land b \\lor c", CLASSICAL)).toBe(
+      "¬ a ∧ b ∨ c ⊢ ¬ a ∧ b ∨ c",
+    );
+    expect(typed("top, bot, \\to |- a \\leftrightarrow b", CLASSICAL)).toBe("⊤, ⊥, → ⊢ a ↔ b");
+    expect(typed("a multimap b, \\otimes, \\oplus, \\parr, par |- \\vdash ", LINEAR)).toBe(
+      "a ⊸ b, ⊗, ⊕, ⅋, ⅋ ⊢ ⊢ ",
+    );
+    expect(typed("\\Box p, \\Diamond p", K)).toBe("□ p, ◇ p");
+    expect(typed("\\mu, \\multimap", LINEAR)).toBe("μ, ⊸");
+    // A name the suite does not read stays a name: linear logic has no `and`, ordinary no `par`.
+    expect(typed("a and b, not c ", LINEAR)).toBe("a and b, not c ");
+    expect(typed("a par b, a multimap b ", CLASSICAL)).toBe("a par b, a multimap b ");
+    expect(typed("topic, nothing, order, android ", CLASSICAL)).toBe(
+      "topic, nothing, order, android ",
+    );
   });
 
   it("in lambda-terms reads a backslash as λ once its name ends, a letter's name where no binder ends", () => {
     const untyped = lambda("untyped");
-    expect(typed("\\xi. \\x. x", untyped)).toBe("λxi. λx. x");
+    expect(typed("\\xi. \\x. x", untyped)).toBe("λξ. λx. x");
     expect(typed("\\alph. alph", untyped)).toBe("λalph. alph");
-    // A binder named like a letter binds that name, as its ASCII form does.
-    expect(typed("\\pi. pi", untyped)).toBe("λpi. pi");
+    // A binder named like a letter binds the letter, as the name is the letter elsewhere too.
+    expect(typed("\\pi. pi ", untyped)).toBe("λπ. π ");
     expect(typed("\\lambdax. x", untyped)).toBe("λlambdax. x");
+    expect(typed("\\lambda. lambda", untyped)).toBe("λlambda. lambda");
+    expect(typed("\\to. to", lambda("simple"))).toBe("λto. to");
     expect(typed("\\f:\\alpha -> b. f", lambda("simple"))).toBe("λf:α → b. f");
+    expect(typed("lambda x. x ", untyped)).toBe("λ x. x ");
+    expect(typed("Lambda X. \\x:X. x", lambda("system_f"))).toBe("Λ X. λx:X. x");
     // Elsewhere the name is the letter, once a character that ends it follows.
     expect(typed("\\x. \\pi x (\\alpha)", untyped)).toBe("λx. π x (α)");
-    for (const ascii of ["\\pi. pi", "\\lambdax. x"])
-      expect(read(untyped, typed(`${ascii} `, untyped))).toEqual(read(untyped, ascii));
+    for (const [keys, ascii] of [
+      ["\\pi. pi ", "\\π. π"],
+      ["\\lambdax. x ", "\\lambdax. x"],
+      ["lambda x. x ", "\\x. x"],
+    ] as const) {
+      expect(read(untyped, ascii)).not.toHaveProperty("refused");
+      expect(read(untyped, typed(keys, untyped))).toEqual(read(untyped, ascii));
+    }
   });
 
   it("waits on a form a longer one may still become", () => {
     expect(replacement("a |", 3, LINEAR)).toBeNull();
     expect(replacement("a <-", 4, CLASSICAL)).toBeNull();
     expect(replacement("top", 3, LINEAR)).toBeNull();
+    expect(replacement("alpha", 5, CLASSICAL)).toBeNull();
     expect(replacement("\\alp", 4, CLASSICAL)).toBeNull();
+    expect(replacement("\\to", 3, CLASSICAL)).toBeNull();
+    expect(typed("\\top, \\to ", CLASSICAL)).toBe("⊤, → ");
   });
 
-  it("gives what was typed back, for Backspace, and leaves text before the floor alone", () => {
+  it("keeps what was typed, which Backspace gives back less its last character", () => {
     expect(replacement("a /\\", 4, CLASSICAL)).toEqual({
       start: 2,
       end: 4,
@@ -82,33 +125,41 @@ describe("typing turns each ASCII form into its symbol", () => {
       typed: "forall ",
       text: "∀",
     });
-    // `/\` given back, then `/`: no `\/` is made of the text given back.
-    expect(replacement("a /\\/", 5, CLASSICAL, 4)).toBeNull();
-    expect(replacement("a /\\/", 5, CLASSICAL)?.text).toBe("∨");
+    expect(replacement("alpha ", 6, CLASSICAL)).toEqual({
+      start: 0,
+      end: 6,
+      typed: "alpha ",
+      text: "α ",
+    });
+    // What Backspace leaves is as typed: the next character turns it as any typing would.
+    expect(replacement("a -", 3, LINEAR)).toBeNull();
+    expect(replacement("alpha", 5, CLASSICAL)).toBeNull();
   });
 });
 
 /**
- * A statement of a calculus that uses one form, in the form's ASCII spelling, which the test
- * types: a connective between atoms, an operator before one, a constant, a quantifier, a binder.
+ * A statement of a calculus that uses one form, written with `at` (its ASCII form, or another
+ * spelling the test types): a connective between atoms, an operator before one, a constant, a
+ * quantifier, a binder. A name before an atom takes a space, so that it stays a word of its own.
  */
-function sampleOf(c: Calculus, f: Form): string {
-  const at = f.ascii;
-  const unary = ["~", "[]", "<>", "!", "?"].includes(at);
-  const constant = ["true", "false", "top", "bot", "1", "0"].includes(at);
-  const quantifier = at === "forall" || at === "exists";
+function sampleOf(c: Calculus, f: Form, at: string): string {
+  const kind = f.ascii ?? "";
+  const unary = ["~", "[]", "<>", "!", "?"].includes(kind);
+  const constant = ["true", "false", "top", "bot", "1", "0"].includes(kind);
+  const quantifier = kind === "forall" || kind === "exists";
+  const op = /\p{L}$/u.test(at) ? `${at} ` : at;
   if (c.suite === "lambda") {
     const untyped = c.calculus.startsWith("untyped");
-    if (at === "|-") return untyped ? "f, x |- f x" : "x : a |- x";
-    if (at === "\\") return untyped ? "\\x. x" : "\\x:a. x";
-    if (at === "/\\" && f.at === "prefix") return "/\\X. \\x:X. x";
-    if (quantifier) return "\\f:forall X. X. f";
-    if (unary) return `\\x:${at}a. x`;
+    if (kind === "|-") return untyped ? `f, x ${at} f x` : `x : a ${at} x`;
+    if (kind === "\\") return untyped ? `${op}x. x` : `${op}x:a. x`;
+    if (kind === "/\\" && f.at === "prefix") return `${op}X. \\x:X. x`;
+    if (quantifier) return `\\f:${op}X. X. f`;
+    if (unary) return `\\x:${op}a. x`;
     return `\\x:a ${at} b. x`;
   }
-  const side = unary ? `${at}a` : constant ? at : quantifier ? `${at} x. p(x)` : `a ${at} b`;
+  const side = unary ? `${op}a` : constant ? at : quantifier ? `${op}x. p(x)` : `a ${at} b`;
   // The turnstile as its symbol, so that a form within `|-` (linear logic's `|`) is the form's alone.
-  return at === "|-" ? "a |- a" : `${side} ⊢ ${side}`;
+  return kind === "|-" ? `a ${at} a` : `${side} ⊢ ${side}`;
 }
 
 /** What deduxit reads a statement as, its echoed text left out, or its refusal. */
@@ -160,34 +211,51 @@ const CALCULI: readonly Calculus[] = [
 
 const label = (c: Calculus) => `${c.suite} ${Object.values(c)[2]}`;
 
-describe("every symbol reads through deduxit as its ASCII form", () => {
+describe("every spelling reads through deduxit as its form's ASCII form", () => {
   for (const c of CALCULI)
     describe(label(c), () => {
-      it.each(formsOf(c).map((f) => [f.ascii, f] as const))("%s", (_, f) => {
-        const ascii = sampleOf(c, f);
-        const asTyped = typed(`${ascii} `, c);
-        const asPressed = ascii.split(f.ascii).join(f.symbol);
+      const cases = formsOf(c).flatMap((f) =>
+        [...new Set([f.ascii ?? "", ...spellingsOf(f)])].map((s) => [s, f] as const),
+      );
+      it.each(cases)("%s", (spelling, f) => {
+        const ascii = sampleOf(c, f, f.ascii ?? "");
+        const sample = sampleOf(c, f, spelling);
+        const asTyped = typed(`${sample} `, c);
+        const asPressed = ascii.split(f.ascii ?? "").join(f.symbol);
         const expected = read(c, ascii);
         expect(expected).not.toHaveProperty("refused");
-        if (f.ascii !== f.symbol) expect(asTyped).not.toContain(f.ascii);
+        if (spelling !== f.symbol) expect(asTyped).not.toContain(spelling);
         expect(read(c, asTyped)).toEqual(expected);
         expect(read(c, asPressed)).toEqual(expected);
       });
     });
 
-  it.each(LETTERS.map((f) => [f.ascii, f] as const))("%s is an atom of its own", (_, f) => {
-    for (const c of [ordinary("classical"), modal("K"), linear("classical")]) {
-      const text = typed(`${f.ascii} |- ${f.ascii} `, c);
-      expect(text).toBe(`${f.symbol} ⊢ ${f.symbol} `);
-      expect(JSON.stringify(read(c, text))).toContain(`"${f.symbol}"`);
-    }
-    // In lambda-terms λ is the binder, so `\lambda` writes the binder, no variable.
-    if (f.symbol === "λ") return;
-    const term = typed(`\\x. ${f.ascii} x `, lambda("untyped"));
-    expect(read(lambda("untyped"), term)).not.toHaveProperty("refused");
-  });
+  it.each(LETTERS.flatMap((f) => spellingsOf(f).map((s) => [s, f] as const)))(
+    "%s is an atom of its own",
+    (spelling, f) => {
+      for (const c of [ordinary("classical"), modal("K"), linear("classical")]) {
+        const text = typed(`${spelling} |- ${spelling} `, c);
+        expect(text).toBe(`${f.symbol} ⊢ ${f.symbol} `);
+        expect(JSON.stringify(read(c, text))).toContain(`"${f.symbol}"`);
+      }
+      // In lambda-terms λ is the binder: its name writes the binder, no variable.
+      for (const c of CALCULI.filter((c) => c.suite === "lambda")) {
+        if (!lettersOf(c).includes(f)) continue;
+        const term = typed(`\\x. ${spelling} x `, c);
+        expect(term).toContain(f.symbol);
+        if (c.suite === "lambda" && c.calculus === "untyped")
+          expect(read(c, term)).not.toHaveProperty("refused");
+      }
+    },
+  );
 
   it("offers in each palette only what the suite reads", () => {
     for (const c of CALCULI) for (const f of paletteOf(c)) expect(f.hidden).toBeFalsy();
+  });
+
+  it("leaves out of every palette the signs typed as they are shown", () => {
+    for (const c of CALCULI)
+      for (const sign of ["0", "1", "?", "!"])
+        expect(paletteOf(c).map((f) => f.symbol)).not.toContain(sign);
   });
 });

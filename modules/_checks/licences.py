@@ -98,7 +98,6 @@ families = {
     "NewCMMath-": ("NewCMMath", "LICENSE", "gust font license"),
     "gentium-book-plus-": ("GentiumBookPlus", "OFL", OFL),
     "ysabeau-office-": ("YsabeauOffice", "OFL", OFL),
-    "atkinson-hyperlegible-mono-": ("AtkinsonHyperlegibleMono", "OFL", OFL),
 }
 for path in sorted(p for p in site.rglob("*") if p.suffix in FONT_FILES):
     name = path.relative_to(site)

@@ -43,17 +43,13 @@
   white-space: nowrap;
 }
 /* Math text in its font's one weight: a math font has no bold, so a
-   heavier weight around it would be faked by the browser. A formula as typed
-   (`m-in`: a field, its problem, ASCII syntax in a sentence) keeps what is
-   still ASCII in the mono face and each symbol in the math font. */
+   heavier weight around it would be faked by the browser. `m-in` is a formula
+   as typed (a field, its problem): the math font too, ASCII and all. */
 .m,
 .m-in {
   font-family: var(--font-math);
   font-weight: var(--font-weight-normal);
   font-synthesis: none;
-}
-.m-in {
-  font-family: var(--font-formula);
 }
 .grow {
   flex: 1;
@@ -1460,7 +1456,7 @@ svg.sign {
   border: 0;
   background: none;
   color: var(--color-ink);
-  font: var(--font-weight-normal) var(--text-math-large) / var(--leading-none) var(--font-formula);
+  font: var(--font-weight-normal) var(--text-math-large) / var(--leading-none) var(--font-math);
 }
 .witness-field input:focus-visible {
   outline: none;
@@ -3360,7 +3356,6 @@ fieldset {
   position: absolute;
   inset: 0;
   right: var(--size-aside);
-  bottom: var(--size-symbols);
   transition: right var(--duration-panel) var(--ease-standard);
 }
 .toggles-place {
@@ -3593,7 +3588,7 @@ textarea {
   height: var(--size-enter);
   border: 0;
   background: none;
-  font: var(--font-weight-normal) var(--text-math) / var(--leading-none) var(--font-formula);
+  font: var(--font-weight-normal) var(--text-math) / var(--leading-none) var(--font-math);
 }
 .box .field:focus-visible {
   outline: none;
@@ -3613,28 +3608,30 @@ textarea {
   background-color: var(--color-wash);
   color: var(--color-ink);
 }
-/* The symbols of the box's suite: a sentence on what to type, then a button per symbol, its
-   sign over its ASCII form, in rows that wrap. */
+/* A field's symbols: a card of buttons in rows that wrap, laid over the page by its anchor (CSS
+   anchor positioning, Symbols.tsx's `follow` where a browser lacks it), moving nothing. Over the
+   bottom box it stands above the box, its end at the box's end; beside another field under its
+   button, its start at the button's start; where there is no room, the other way round. */
 .symbols {
-  display: grid;
-  gap: var(--spacing-2);
-  padding: var(--spacing-2) var(--spacing-3) var(--spacing-3);
-  border: var(--line) solid var(--color-line);
+  position: fixed;
+  z-index: var(--layer-popover);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+  margin: var(--spacing-1) 0;
+  max-width: min(var(--size-popover-wide), calc(100vw - 2 * var(--spacing-2)));
+  padding: var(--spacing-2);
+  border: var(--line) solid var(--color-ink);
   border-radius: var(--radius-cell);
   background: var(--color-paper);
+  position-area: block-end span-inline-end;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
 }
-/* Over the box the card stands above it, after it in the focus order (the disclosure's content
-   follows its button); beside another field it follows the field, without its own frame. */
-.bottom > .box {
-  order: 1;
-}
-.bottom > .symbols {
-  order: 0;
-}
-.symbols:not(.bottom > .symbols) {
-  padding: 0;
-  border: 0;
-  background: none;
+.symbols[data-place="above"] {
+  position-area: block-start span-inline-start;
 }
 .symbols-toggle {
   justify-self: start;
@@ -3642,41 +3639,17 @@ textarea {
   align-items: center;
   gap: var(--spacing-2);
 }
-.symbols-help {
-  margin: 0;
-  color: var(--color-ink2);
-  font: var(--font-weight-normal) var(--text-control) / var(--leading-normal) var(--font-text);
-  text-wrap: pretty;
-}
-.symbols-help code,
-.symbols-help .m-in {
-  color: var(--color-ink);
-  font-size: var(--text-body);
-}
-.symbols-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-1);
-}
 .symbol {
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--spacing-0-5);
   min-width: var(--size-cell);
   min-height: var(--size-cell);
   padding: var(--spacing-1);
   border-color: var(--color-line);
   border-radius: var(--radius-control);
-  line-height: var(--leading-none);
-}
-.symbol-sign {
   font-size: var(--text-math-large);
-}
-.symbol-ascii {
-  color: var(--color-ink2);
-  font-size: var(--text-sign);
+  line-height: var(--leading-none);
 }
 .enter {
   flex: none;
@@ -4103,24 +4076,12 @@ table.keys th {
   /* The stage ends above the bottom box and the bar: its drawing, its sheets and its zoom
      stay in sight above them. */
   .stage-area > .stage {
-    bottom: calc(
-      var(--size-views) +
-      var(--size-button) +
-      2 *
-      var(--spacing-2) +
-      var(--size-symbols)
-    );
+    bottom: calc(var(--size-views) + var(--size-button) + 2 * var(--spacing-2));
   }
   /* The zoom stands a gap above the notes, which rise from the box over the stage's bottom
-     (`--size-bottom` is the notes, the symbols and the box as measured; the stage already ends
-     above the symbols). */
+     (`--size-bottom` is the notes and the box as measured). */
   .stage-ctl {
-    bottom: calc(
-      var(--spacing-2) +
-      var(--size-bottom) -
-      var(--size-box-compact) -
-      var(--size-symbols)
-    );
+    bottom: calc(var(--spacing-2) + var(--size-bottom) - var(--size-box-compact));
   }
   /* A popover, a panel and the list of views are sheets over the stage's bottom: the zoom waits
      under one, hidden, until it closes. */

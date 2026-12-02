@@ -1195,12 +1195,13 @@ export function Tools(props: {
 
 /**
  * The bottom box: the chosen sequent as text, the symbols' disclosure and Enter; the notes above
- * it, and the symbols of the proof's suite between the notes and the box while open.
+ * it, and while open the symbols of the proof's suite laid over what is above it.
  */
 export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element }) {
   const proof = () => props.prover.current();
   let typing: ReturnType<typeof setTimeout> | undefined;
   let field: HTMLInputElement | undefined;
+  let box: HTMLFormElement | undefined;
   const [symbols, setSymbols] = createSignal(false);
   /** The calculus whose symbols the box offers, where its suite has any. */
   const offered = () => {
@@ -1229,6 +1230,7 @@ export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element })
     <div class="bottom" ref={measured}>
       <div class="notes">{props.notes}</div>
       <form
+        ref={box}
         class="box"
         data-invalid={proof()?.inputProblem ? "" : undefined}
         onSubmit={(event) => {
@@ -1286,9 +1288,18 @@ export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element })
           </span>
         </button>
       </form>
-      {/* After the box in the focus order, the disclosure's content after it; set above it. */}
+      {/* After the box in the focus order, the disclosure's content after it; laid over the page above it. */}
       <Show when={symbols() && offered()}>
-        {(c) => <SymbolBar id="box-symbols" calculus={c()} field={() => field} stage />}
+        {(c) => (
+          <SymbolBar
+            id="box-symbols"
+            calculus={c()}
+            field={() => field}
+            anchor={() => box}
+            above
+            close={() => setSymbols(false)}
+          />
+        )}
       </Show>
     </div>
   );

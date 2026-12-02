@@ -424,54 +424,75 @@ the page reads.
 
 ## The formula field's symbols (`src/lib/symbols.ts`, `src/islands/Symbols.tsx`)
 
-- **Each calculus's forms are one table** (`formsOf`): what its palette offers in order, then
-  what is typed only (`hidden`: `par`, and `LETTERS`, the Greek letters in both cases and ℵ ℶ ℷ ℸ
-  by `\name`). Lambda-terms' forms follow the calculus: simple types are ordinary formulas (→ ∧
-  ∨ ¬ ↔), linear and affine ones linear (⊸ ⊗ & ⊕ !), System F adds ∀ and Λ, untyped terms have
-  λ and ⊢ alone. `symbols.test.ts` reads every form's sample through deduxit's reader of its
-  suite as typed, as pressed and as ASCII, and requires one statement (the echoed `text` left
-  out); a form a reader refuses fails it. What deduxit refuses and is left out: ¬ in linear logic
-  (`~` and `^` are its negations), the Lambek calculus's `\` and `/` in typed text
-  (its sequents come from a session), `true` and `false` in lambda-terms (`false` is also a
-  term). λ is lambda-terms' binder, so the letter λ is no variable there.
-- **The rule is Lean's** (`replacement`): a form complete at the caret that no longer form
-  extends is replaced at once (`->`, `/\`, `\alpha`); one a longer form may still become waits
-  for the next character and is replaced if that character continues none (`|` then a space, `<`
-  of `<->`); a keyword (`word`: `forall`, `top`, `true`) only as a whole word, at the next
-  character that is no name's, so `topic` and `falsehood` stay atoms (`forall` and `exists` take
-  a following space in: `∀x`). Lambda-terms' `\` waits for its name to end (`\x.` gives `λx.`),
-  and a letter's name there waits as a keyword does: `\pi.` and `\pi:` bind `pi`, as their ASCII
-  forms do, and `\pi` before any other character is π (the reviewer's witness: an eager `\pi.`
-  gave `π.`, which deduxit refuses). `/\` is Λ where a term starts and ∧ after an
-  operand (`at`). Greek names need the backslash, so an atom `beta` or `pi` stays as typed.
+- **It is an input method of the page**, as Lean's and Agda's are of their editors: what the
+  field holds is text deduxit reads as it is, and nothing rewrites it before deduxit reads it
+  (a name left unturned at Enter stays a name). deduxit's syntax does not learn the names (it
+  grows by new tokens only, and `alpha` reads today as an atom); a quoted name and sub- and
+  superscripts wait for the library.
+- **Each symbol is one table entry** (`Form` in `formsOf`, `LETTERS`): its accessible name, its
+  ASCII form where deduxit has one, and its other spellings (`names`): a name as a whole word,
+  as Typst's math mode writes it (deduxit's keywords `par` `top` `bot` `true` `false` `forall`
+  `exists`; Typst's `and` `or` `not` `multimap`; ordinary logic's ⊤ and ⊥ take `top` and `bot`
+  too; the letters `alpha`, `Alpha`, `aleph`), and LaTeX's name after a backslash for people
+  used to it (`\alpha`, `\to`, `\otimes`, `\vdash`, `\Box`). Left out on purpose: `implies` and
+  `iff` (Typst's are ⟹ and ⟺, which deduxit does not print), `square`/`diamond`/`box` (shape
+  names, not the operators' names, and `box` is no Typst name), `and` `or` `not` `true` `false`
+  in linear logic (two units and two conjunctions each: ambiguous). A suite takes only its own
+  forms' names, so a name whose symbol it does not read stays a word there (`par` in ordinary
+  logic, `and` in linear). `hidden` keeps a form out of the palette: the letters, and `0` `1`
+  `?` `!`, typed as shown (the author). Lambda-terms' forms follow the calculus (simple types:
+  → ∧ ∨ ¬ ↔; linear and affine: ⊸ ⊗ & ⊕ !; System F adds ∀ and Λ; untyped: λ and ⊢); there λ is
+  the binder, so `lambda` is the binder, and in System F `Lambda` is Λ (`lettersOf`).
+  `symbols.test.ts` types a sample of every spelling of every form in fourteen calculi and reads
+  it through deduxit's reader of its suite, which must give the statement its ASCII form gives
+  (the echoed `text` left out); each letter must read as an atom of its own. What deduxit
+  refuses is left out: ¬ in linear logic, the Lambek calculus's `\` and `/` in typed text,
+  `true` and `false` in lambda-terms, λ as a variable.
+- **The rule is Lean's** (`replacement`): a spelling complete at the caret that no longer one
+  extends is replaced at once (`->`, `/\`, `\alpha`); one a longer spelling may still become
+  waits for the next character and is replaced if that character continues none (`|` then a
+  space, `\to` before `\top`); a name of letters only as a whole word (no letter, digit, `_`,
+  `'` or `\` before it, since `\mu` is LaTeX's), at the next character that is no name's, so
+  `alphabet`, `topic`, `p_1` and `pi'` stay as typed (`forall` and `exists` take a following
+  space in: `∀x`). Lambda-terms' `\` waits for its name to end (`\x.` gives `λx.`), and every
+  backslash name waits there as a word does: `\to.` binds `to`, `\pi.` binds π (`pi` is π
+  everywhere), `\lambda.` binds `lambda`. `/\` is Λ where a term starts and ∧ after an operand
+  (`at`).
 - **The field stays a plain `<input>`** (`symbolField`, a `ref`): after an `insertText` input,
   outside a composition, the replacement is written by `document.execCommand("insertText")`, the
   one call that keeps the browser's undo history (deprecated, no successor; `setRangeText` and an
-  input event of its own where a browser refuses it), so Ctrl+Z takes a replacement back too.
-  Backspace right after (`beforeinput` `deleteContentBackward`, the field's text and caret as
-  the replacement left them) writes back what was typed and sets a floor: text before it is
-  never part of a form again, so the next key commits it. A paste, a drop and a composition are
-  never replaced (a composition's text is read once it ends). The field's own writes come back
-  as input events, which Solid's `onInput` stores like typing.
-- **The palette** (`SymbolBar`): the box's disclosure button (`aria-expanded`, the `symbols`
-  sign, between the field and Enter; shown where the suite has forms), collapsed on each load,
-  opens a card between the notes and the box (after the box in the DOM, so after Enter in the
-  focus order, set above it by `order`): two sentences on what to type, then a toolbar
-  (APG's: one stop of Tab, the arrow keys, Home and End) of 44-pixel buttons, the symbol over
-  its ASCII form, named `symbol ascii, name`. The symbol is `.m`, the math font, whatever it is
-  (`0`, `&`: a connective is math, and the mono face's slashed zero read as ∅ there); its ASCII
-  line and the field are `.m-in`. A press inserts at the field's caret over its
-  selection through the same write: the pointer's keeps the focus in the field
-  (`mousedown` prevented), the keyboard's gives it back to the field. Greek letters have no
-  buttons (the brief). The open card shortens the stage by its height (`--size-symbols`, which
-  it measures onto `.stage-area`, as a panel narrows it), and the drawing keeps its middle (the
-  stage's `narrowed` observer moves it by half the card's height, read from `--size-symbols`,
-  and never for a window's own change of height): over the stage, it left a phone's formula
-  buttons partly covered, which axe's target-size rule fails. The cut formula and natural
-  deduction's values (backward and forward) replace as typed and have a palette of their own
-  (`SymbolsDisclosure`, its card after its button, inserting into the group's field focused
-  last, `lastField`); the witness (a term) and a calculus of one's own's values (its rule
-  file's syntax, which no table here knows) take the two faces alone.
+  input event of its own where a browser refuses it), so Ctrl+Z takes a replacement back as one
+  step. Backspace right after (`beforeinput` `deleteContentBackward`, the field's text and caret
+  as the replacement left them) writes what was typed less its last character, as if nothing had
+  been replaced (`-o` gives `-`, `alpha` and a space `alpha`); the next trigger turns it again.
+  Any other key (but a modifier, or a phone keyboard's `Unidentified`), a press in the field or
+  leaving it ends that. A paste, a drop and a composition are never replaced (a composition's
+  text is read once it ends: a phone's keyboard composes `-o`). The field's own writes come
+  back as input events, which Solid's `onInput` stores like typing.
+- **The palette lies over the page and moves nothing** (`SymbolBar`, the author 2026-12-02):
+  `position: fixed`, placed by CSS anchor positioning (`anchor-name` set on its anchor while
+  open, `position-anchor` on the card, `position-area` with `position-try-fallbacks` flipping
+  it where there is no room; Baseline since January 2026, Chromium from 125, Safari 26, Firefox
+  147). The bottom box's card stands above the box, its end at the box's end; another field's
+  under its button, over it where there is no room. Where `CSS.supports("position-area")` is
+  false, `follow` places it by script at every frame while open (an anchor may move without an
+  event, as the cut's popover does after a resize; Floating UI's `autoUpdate` has the same
+  mode). Not the Popover API: its top layer would cover the page's tip (`.tip`), which shows
+  each button's spellings. Escape (on the card or in the field, before the field's own) and a
+  press outside the card, its field and its button close it, the focus back in the field; a
+  press on the toggles is outside, so a suite chosen closes it. The disclosure button
+  (`aria-expanded`, the `symbols` sign; the box's between the field and Enter, shown where the
+  suite has forms) is collapsed on each load; the card is after Enter in the DOM, so in the
+  focus order. A toolbar (APG's: one stop of Tab, the arrow keys, Home and End) of 44-pixel
+  buttons: the symbol alone in `.m` (a connective is math, `&` too), named by what it is
+  (`tensor`), its tip (hover and keyboard focus) listing every spelling ("not: type ~ or not or
+  \neg or \lnot"). No sentence: typing shows the field converts. A press inserts at the field's
+  caret over its selection through the same write: the pointer's keeps the focus in the field
+  (`mousedown` prevented), the keyboard's gives it back to the field. axe and the target-size
+  walks pass with the card over a phone's stage. The cut formula and natural deduction's values
+  (backward and forward) replace as typed and have a palette of their own (`SymbolsDisclosure`,
+  inserting into the group's field focused last, `lastField`); the witness (a term) and a
+  calculus of one's own's values (its rule file's syntax) take the math font alone.
 
 ## The step tree (`src/lib/steps.ts`)
 
@@ -1448,23 +1469,15 @@ board and the guide disagree, the guide holds.
 - **Fonts**: Ysabeau Office (400, 500, 600) for the interface, Gentium Book Plus (700) for the
   word mark's neighbours and headings, from npm (`@fontsource/*`, OFL, served beside their
   licences: `licences.ts`, `modules/_checks/licences.py`); the math fonts are deduxit's.
-  Atkinson Hyperlegible Mono (400, latin) is the face of typed ASCII (below).
-- **A formula as typed is two faces** (`--font-formula`, `src/styles/formula.css`; the author,
-  2026-12-01, amending D25's "Euler Math … nowhere else"): what is still ASCII in Atkinson
-  Hyperlegible Mono, each symbol in the math font Settings chooses. `Formula Mono` is the mono
-  file under a `unicode-range` of ASCII and Latin-1 letters, so the browser takes every other
-  character from the next family, `--font-math`: one plain `<input>` shows both, with no layer
-  or `contenteditable`, and IME, selection, paste, mobile keyboards and screen readers stay the
-  browser's. Every ASCII character is in the range, linear logic's `! ? & ~ ^` too: they are
-  typed, and in ordinary logic `~` is still on its way to ¬ (the reviewer's finding; `¬ ± × ÷`
-  stay out). `size-adjust: 96%` levels its x-height with Euler's.
-  Chosen for its told-apart l, I, 1, O and 0 (atoms are single letters); a system monospace
-  could not do it (Linux's and Windows' carry ∀, ⊗ and → themselves, and `local()` faces are
-  not reliable across systems). `.m-in` is this face (the bottom box, the cut formula, the
-  witness, natural deduction's values, the box's problem, ASCII in the symbols' help); `.m` and
-  every drawing stay the math font. Text that only looks like math elsewhere (a label, a
-  message) takes `.m-in` too. `symbols.spec.ts` reads the faces' glyph counts from Chromium
-  (`CSS.getPlatformFontsForNode` on the field's shadow text).
+- **A formula as typed is in the math font, ASCII and all** (the author, 2026-12-02: "Math font
+  throughout", D25 as it was). From 2026-12-01 for a day typed ASCII was in Atkinson Hyperlegible
+  Mono under a `unicode-range`, each symbol in the math font; the author took it back, and the
+  mono face, its npm package and its licence entry are gone. `.m-in` marks a formula as typed
+  (the bottom box, the cut formula, the witness, natural deduction's values, the box's problem,
+  the "Try" examples; `lastField` finds a formula field by it) and is the math font, as `.m`
+  is. `symbols.spec.ts` reads from Chromium that every glyph of a field's text, ASCII not yet
+  turned (`-`, `forall`, `p_1`) included, is Euler Math (`CSS.getPlatformFontsForNode` on the
+  field's shadow text).
 - **A rule label's button** grows to a control's size but stops at a formula's or a cut's button
   and halfway to the next label (`spread` in `src/lib/gap.ts`), so a label of a drawing fitted to
   a phone may be shorter than 44 pixels: `targets.spec.ts` accepts that only where it reaches a

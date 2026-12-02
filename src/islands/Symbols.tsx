@@ -2,16 +2,16 @@
 // Licensed under the EUPL
 
 /**
- * A formula field's symbols: the ASCII forms it turns into symbols as they are typed, Backspace
- * right after a change bringing the typed text back, and the palette that inserts a suite's
- * symbols at the caret. The field stays a plain <input>, so editing, selection, paste, IME
- * composition and screen readers are the browser's own; the face of its text is
- * `--font-formula` (formula.css).
+ * A formula field's symbols: the spellings it turns into symbols as they are typed, Backspace
+ * right after a change giving back what was typed less its last character, and the palette that
+ * inserts a suite's symbols at the caret. The field stays a plain <input>, so editing,
+ * selection, paste, IME composition and screen readers are the browser's own; its text is in
+ * the math font (`.m-in`).
  */
 
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { Calculus } from "../lib/suites";
-import { type Form, paletteOf, type Replacement, replacement } from "../lib/symbols";
+import { type Form, paletteOf, type Replacement, replacement, spellingsOf } from "../lib/symbols";
 import { Sign } from "./Signs";
 import { rove } from "./ui";
 
@@ -30,17 +30,19 @@ function write(field: HTMLInputElement, start: number, end: number, text: string
   );
 }
 
+/** A key that changes nothing by itself: a modifier, or one a phone's keyboard does not name. */
+const QUIET = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock", "Unidentified"]);
+
 /**
- * Makes a field write its calculus's symbols as their ASCII forms are typed (a `ref`): after
- * each character typed, outside an IME's composition, the form it completes is replaced; a
- * Backspace right after a replacement brings back what was typed, which the next character
- * then leaves as it is. Paste and the browser's own undo are left alone.
+ * Makes a field write its calculus's symbols as their spellings are typed (a `ref`): after each
+ * character typed, outside an IME's composition, the spelling it completes is replaced. A
+ * Backspace right after a replacement gives back what was typed less its last character, as if
+ * nothing had been replaced (`-o` gives `-`, `alpha` and a space `alpha`); any other key, a
+ * press in the field or leaving it ends that. Paste and the browser's own undo are left alone.
  */
 export function symbolField(field: HTMLInputElement, calculus: () => Calculus | undefined) {
-  /** The last replacement and the field's text after it, while Backspace can still undo it. */
+  /** The last replacement and the field's text after it, while Backspace can still give it back. */
   let last: (Replacement & { value: string }) | null = null;
-  /** Where text given back by Backspace ends, and the field's text up to there then. */
-  let floor = { at: 0, text: "" };
   /** True while the field writes, so that its own input events are not read as typing. */
   let writing = false;
 
@@ -48,8 +50,7 @@ export function symbolField(field: HTMLInputElement, calculus: () => Calculus | 
     const c = calculus();
     const caret = field.selectionStart;
     if (!c || caret === null || caret !== field.selectionEnd) return;
-    const kept = field.value.slice(0, floor.at) === floor.text ? floor.at : 0;
-    const found = replacement(field.value, caret, c, kept);
+    const found = replacement(field.value, caret, c);
     if (!found) return;
     writing = true;
     try {
@@ -64,7 +65,6 @@ export function symbolField(field: HTMLInputElement, calculus: () => Calculus | 
     if (writing) return;
     last = null;
     const typed = event as InputEvent;
-    if (typed.inputType !== "insertText") floor = { at: 0, text: "" };
     if (typed.inputType === "insertText" && !typed.isComposing) replace();
   };
   // A composition's text is the IME's until it ends; then it is read as typed.
@@ -72,27 +72,40 @@ export function symbolField(field: HTMLInputElement, calculus: () => Calculus | 
   const before = (event: InputEvent) => {
     const undo = last;
     if (event.inputType !== "deleteContentBackward" || !undo) return;
-    const end = undo.start + undo.text.length;
-    const at = field.selectionStart;
-    if (field.value !== undo.value || at !== end || field.selectionEnd !== end) return;
-    event.preventDefault();
     last = null;
+    const end = undo.start + undo.text.length;
+    if (field.value !== undo.value || field.selectionStart !== end || field.selectionEnd !== end)
+      return;
+    const back = undo.typed.slice(0, -1);
+    // Where the browser's own Backspace gives the same text, it is left to do so.
+    if (back === undo.text.slice(0, -1)) return;
+    event.preventDefault();
     writing = true;
     try {
-      write(field, undo.start, end, undo.typed);
+      write(field, undo.start, end, back);
     } finally {
       writing = false;
     }
-    const back = undo.start + undo.typed.length;
-    floor = { at: back, text: field.value.slice(0, back) };
+  };
+  const key = (event: KeyboardEvent) => {
+    if (event.key !== "Backspace" && !QUIET.has(event.key)) last = null;
+  };
+  const leave = () => {
+    last = null;
   };
   field.addEventListener("input", input);
   field.addEventListener("compositionend", composed);
   field.addEventListener("beforeinput", before);
+  field.addEventListener("keydown", key);
+  field.addEventListener("pointerdown", leave);
+  field.addEventListener("blur", leave);
   onCleanup(() => {
     field.removeEventListener("input", input);
     field.removeEventListener("compositionend", composed);
     field.removeEventListener("beforeinput", before);
+    field.removeEventListener("keydown", key);
+    field.removeEventListener("pointerdown", leave);
+    field.removeEventListener("blur", leave);
   });
 }
 
@@ -105,87 +118,139 @@ function insert(field: HTMLInputElement | undefined, text: string) {
   write(field, start, end, text);
 }
 
-/** What a calculus's help shows as typed, and what the field turns it into. */
-function example(c: Calculus): { typed: string; shown: string } {
-  if (c.suite === "lambda") return { typed: "\\x.", shown: "λx." };
-  if (c.suite === "modal") return { typed: "[]", shown: "□" };
-  if (c.suite === "ordinary") return { typed: "->", shown: "→" };
-  if (c.suite === "linear" && c.mode.startsWith("lambek")) return { typed: "*", shown: "⊗" };
-  return { typed: "-o", shown: "⊸" };
-}
+/** A palette button's tip: what the symbol is, then every way to type it. */
+const tipOf = (f: Form) => {
+  const ways = spellingsOf(f);
+  return ways.length > 0 ? `${f.name}: type ${ways.join(" or ")}` : f.name;
+};
 
-/** A palette button's name: its symbol, its ASCII form where that differs, and what it is. */
-const named = (f: Form) =>
-  f.symbol === f.ascii ? `${f.symbol}, ${f.name}` : `${f.symbol} ${f.ascii}, ${f.name}`;
+/** Whether the browser places an element by its anchor (CSS anchor positioning). */
+const anchored = () =>
+  typeof CSS !== "undefined" && CSS.supports("position-area", "block-end") === true;
 
 /**
- * The symbols of a field's calculus, shown under its disclosure button: a sentence on what to
- * type, and a toolbar (one stop of Tab, the arrow keys move) whose buttons insert each
- * connective and quantifier at the field's caret, its symbol in the math font (a connective is
- * math, `0` and `&` too) over its ASCII form in the field's face. A press with the pointer leaves
- * the focus in the field. Over the stage (`stage`), the card shortens it.
+ * Places the card by its anchor where the browser cannot: under it, or over it where there is
+ * more room there (`above` the other way round), its start at the anchor's start (`above`: its
+ * end at the anchor's end), kept in the window. It looks again at every frame while open, as an
+ * anchor moves without an event of its own (a popover placed after the window resized). Hidden
+ * until first placed; returns what stops it.
+ */
+function follow(card: HTMLElement, anchor: HTMLElement, above: boolean): () => void {
+  const gap = 4;
+  let frame = 0;
+  const place = () => {
+    const a = anchor.getBoundingClientRect();
+    const height = card.offsetHeight;
+    const width = card.offsetWidth;
+    const fitsBelow = window.innerHeight - a.bottom >= height + gap;
+    const fitsAbove = a.top >= height + gap;
+    const up = above ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove;
+    const left = Math.max(
+      gap,
+      Math.min(above ? a.right - width : a.left, innerWidth - width - gap),
+    );
+    const top = `${up ? a.top - height - gap : a.bottom + gap}px`;
+    if (card.style.top !== top) card.style.top = top;
+    if (card.style.left !== `${left}px`) card.style.left = `${left}px`;
+    card.style.visibility = "";
+    frame = requestAnimationFrame(place);
+  };
+  card.style.margin = "0";
+  card.style.visibility = "hidden";
+  frame = requestAnimationFrame(place);
+  return () => cancelAnimationFrame(frame);
+}
+
+/**
+ * The symbols of a field's calculus, open under their disclosure button: a toolbar (one stop of
+ * Tab, the arrow keys move) whose buttons insert each connective and quantifier at the field's
+ * caret, in the math font. Each button is named by what its symbol is, and its tip lists the
+ * ways to type it. The card lies over the page by its anchor (the bottom box: over it; another
+ * field's button: under it, over it where there is no room), moving nothing; Escape and a press
+ * outside it close it (`close`), the focus going back to the field. A press with the pointer
+ * leaves the focus in the field.
  */
 export function SymbolBar(props: {
   id: string;
   calculus: Calculus;
   field: () => HTMLInputElement | undefined;
-  stage?: boolean;
+  anchor: () => HTMLElement | undefined;
+  above?: boolean;
+  close: () => void;
 }) {
-  const shown = () => example(props.calculus);
-  // The stage ends above the card, as a panel narrows it: the drawing's buttons stay clear of it.
-  const measured = (el: HTMLDivElement) => {
-    if (!props.stage) return;
-    // Found once the card is in the page, and kept for its removal, when it is no longer there.
-    let area: HTMLElement | null = null;
-    const said = new ResizeObserver(() => {
-      area ??= el.closest<HTMLElement>(".stage-area");
-      area?.style.setProperty("--size-symbols", `${el.offsetHeight}px`);
-    });
-    said.observe(el);
+  const name = `--${props.id}`;
+  const shut = () => {
+    props.close();
+    props.field()?.focus({ preventScroll: true });
+  };
+  const opened = (card: HTMLDivElement) => {
+    const anchor = props.anchor();
+    if (anchor && anchored()) {
+      anchor.style.setProperty("anchor-name", name);
+      card.style.setProperty("position-anchor", name);
+      onCleanup(() => anchor.style.removeProperty("anchor-name"));
+    } else if (anchor) onCleanup(follow(card, anchor, !!props.above));
+    // A press outside the card, its field and its button closes it.
+    const pressed = (event: PointerEvent) => {
+      const target = event.target as Node;
+      const toggle = document.querySelector(`[aria-controls="${props.id}"]`);
+      if (card.contains(target) || props.field()?.contains(target) || toggle?.contains(target))
+        return;
+      const within = card.contains(document.activeElement);
+      props.close();
+      if (within) props.field()?.focus({ preventScroll: true });
+    };
+    // Escape in the field closes the card first, before the field's own Escape.
+    const escaped = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      shut();
+    };
+    const field = props.field();
+    document.addEventListener("pointerdown", pressed, true);
+    field?.addEventListener("keydown", escaped);
     onCleanup(() => {
-      said.disconnect();
-      area?.style.removeProperty("--size-symbols");
+      document.removeEventListener("pointerdown", pressed, true);
+      field?.removeEventListener("keydown", escaped);
     });
   };
   return (
-    <div class="symbols" id={props.id} ref={measured}>
-      <p class="symbols-help">
-        Type <code class="m-in">{shown().typed}</code> and it becomes{" "}
-        <span class="m-in">{shown().shown}</span>, or press a symbol; Backspace right after undoes
-        the change. A Greek letter is its name after a backslash: <code class="m-in">\alpha</code>{" "}
-        gives <span class="m-in">α</span>.
-      </p>
-      <div
-        class="symbols-bar"
-        role="toolbar"
-        aria-label="Symbols"
-        onKeyDown={(event) => rove(event, false)}
-        onFocusIn={(event) => {
-          for (const b of event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-rove]"))
-            b.tabIndex = b === event.target ? 0 : -1;
-        }}
-      >
-        <For each={paletteOf(props.calculus)}>
-          {(f, i) => (
-            <button
-              type="button"
-              class="symbol"
-              data-rove
-              tabIndex={i() === 0 ? 0 : -1}
-              aria-label={named(f)}
-              data-tip={f.name}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => insert(props.field(), f.symbol)}
-            >
-              <span class="symbol-sign m">{f.symbol}</span>
-              <Show when={f.ascii !== f.symbol}>
-                {" "}
-                <span class="symbol-ascii m-in">{f.ascii}</span>
-              </Show>
-            </button>
-          )}
-        </For>
-      </div>
+    <div
+      class="symbols"
+      id={props.id}
+      ref={opened}
+      data-place={props.above ? "above" : "below"}
+      role="toolbar"
+      aria-label="Symbols"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          shut();
+        } else rove(event, false);
+      }}
+      onFocusIn={(event) => {
+        for (const b of event.currentTarget.querySelectorAll<HTMLButtonElement>("[data-rove]"))
+          b.tabIndex = b === event.target ? 0 : -1;
+      }}
+    >
+      <For each={paletteOf(props.calculus)}>
+        {(f, i) => (
+          <button
+            type="button"
+            class="symbol"
+            data-rove
+            tabIndex={i() === 0 ? 0 : -1}
+            aria-label={f.name}
+            data-tip={tipOf(f)}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => insert(props.field(), f.symbol)}
+          >
+            <span class="m">{f.symbol}</span>
+          </button>
+        )}
+      </For>
     </div>
   );
 }
@@ -200,9 +265,11 @@ export function SymbolsDisclosure(props: {
   field: () => HTMLInputElement | undefined;
 }) {
   const [open, setOpen] = createSignal(false);
+  let button: HTMLButtonElement | undefined;
   return (
     <>
       <button
+        ref={button}
         type="button"
         class="btn symbols-toggle"
         aria-expanded={open() ? "true" : "false"}
@@ -213,7 +280,13 @@ export function SymbolsDisclosure(props: {
         <span>Symbols</span>
       </button>
       <Show when={open()}>
-        <SymbolBar id={props.id} calculus={props.calculus} field={props.field} />
+        <SymbolBar
+          id={props.id}
+          calculus={props.calculus}
+          field={props.field}
+          anchor={() => button}
+          close={() => setOpen(false)}
+        />
       </Show>
     </>
   );

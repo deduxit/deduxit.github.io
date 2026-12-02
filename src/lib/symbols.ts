@@ -2,29 +2,31 @@
 // Licensed under the EUPL
 
 /**
- * The symbols a formula field writes for its ASCII forms: each suite's connectives and
- * quantifiers, and Greek and Hebrew letters by their names after a backslash (`\alpha` for α).
- * A form turns into its symbol as it is typed (`replacement`), on Lean's rule: at once where no
- * longer form could still follow, otherwise at the next character that continues none. A word
- * (`forall`, `top`) waits for the character after it, so that an atom such as `topic` can be
- * typed. Plain data and text, no Solid; `symbols.test.ts` reads every replacement through
- * deduxit's module.
+ * The symbols a formula field writes as they are typed: each suite's connectives and
+ * quantifiers, and Greek and Hebrew letters. A symbol has its ways of being typed (its
+ * spellings): deduxit's own ASCII form where it has one (`->` for →), a name as a whole word, as
+ * Typst's math mode writes it (`par` for ⅋, `alpha` for α), and LaTeX's name after a backslash
+ * (`\alpha`). A spelling turns into its symbol on Lean's rule (`replacement`): at once where no
+ * longer spelling could still follow, otherwise at the next character that continues none; a
+ * name waits for the character after it, so that `alphabet` or `topic` is typed as it is.
+ * Plain data and text, no Solid; `symbols.test.ts` reads every replacement through deduxit's
+ * module.
  */
 
 import { typingOf, useOf } from "./lambda";
 import type { Calculus } from "./suites";
 
-/** An ASCII form and the symbol it becomes. */
+/** A symbol and the ways it is typed. */
 export interface Form {
-  /** What the student types. */
-  readonly ascii: string;
-  /** What the field writes in its place, as deduxit prints it. */
+  /** What the field writes, as deduxit prints it. */
   readonly symbol: string;
-  /** What it is, in a word or two: the palette button's name and tip. */
+  /** What it is, in a word or two: the palette button's accessible name. */
   readonly name: string;
-  /** A keyword: turns into its symbol only as a whole word, at the character after it. */
-  readonly word?: boolean;
-  /** A space typed right after the word is taken in with it (`forall x` gives `∀x`). */
+  /** deduxit's own ASCII spelling, which it reads as it reads the symbol; none for a letter. */
+  readonly ascii?: string;
+  /** Other spellings: a name as a whole word (`par`), LaTeX's name after a backslash. */
+  readonly names?: readonly string[];
+  /** A space typed right after a name is taken in with it (`forall x` gives `∀x`). */
   readonly absorbs?: boolean;
   /**
    * Where the form stands: `prefix` where a term starts (after `(`, `.`, a space after an
@@ -32,42 +34,69 @@ export interface Form {
    * a type abstraction Λ before a term and the conjunction ∧ between two types.
    */
   readonly at?: "prefix" | "infix";
-  /** Typed only: the palette leaves it out (a second spelling, or a letter). */
+  /** Typed only: the palette leaves it out (a letter, or a sign as easily typed as shown). */
   readonly hidden?: boolean;
-  /** A Greek or Hebrew letter by its name after a backslash. */
+  /** A Greek or Hebrew letter: an atom's name. */
   readonly letter?: boolean;
 }
 
-const NOT: Form = { ascii: "~", symbol: "¬", name: "not" };
-const AND: Form = { ascii: "/\\", symbol: "∧", name: "and" };
-const OR: Form = { ascii: "\\/", symbol: "∨", name: "or" };
-const IMPLIES: Form = { ascii: "->", symbol: "→", name: "implies" };
-const IFF: Form = { ascii: "<->", symbol: "↔", name: "if and only if" };
-const TRUE: Form = { ascii: "true", symbol: "⊤", name: "true", word: true };
-const FALSE: Form = { ascii: "false", symbol: "⊥", name: "false", word: true };
-const FORALL: Form = { ascii: "forall", symbol: "∀", name: "for all", word: true, absorbs: true };
-const EXISTS: Form = { ascii: "exists", symbol: "∃", name: "there is", word: true, absorbs: true };
-const TURNSTILE: Form = { ascii: "|-", symbol: "⊢", name: "entails" };
+const NOT: Form = { symbol: "¬", name: "not", ascii: "~", names: ["not", "\\neg", "\\lnot"] };
+const AND: Form = { symbol: "∧", name: "and", ascii: "/\\", names: ["and", "\\land", "\\wedge"] };
+const OR: Form = { symbol: "∨", name: "or", ascii: "\\/", names: ["or", "\\lor", "\\vee"] };
+const IMPLIES: Form = { symbol: "→", name: "implies", ascii: "->", names: ["\\to"] };
+const IFF: Form = {
+  symbol: "↔",
+  name: "if and only if",
+  ascii: "<->",
+  names: ["\\leftrightarrow"],
+};
+const TRUE: Form = { symbol: "⊤", name: "true", ascii: "true", names: ["top", "\\top"] };
+const FALSE: Form = { symbol: "⊥", name: "false", ascii: "false", names: ["bot", "\\bot"] };
+const FORALL: Form = {
+  symbol: "∀",
+  name: "for all",
+  ascii: "forall",
+  names: ["\\forall"],
+  absorbs: true,
+};
+const EXISTS: Form = {
+  symbol: "∃",
+  name: "there is",
+  ascii: "exists",
+  names: ["\\exists"],
+  absorbs: true,
+};
+const TURNSTILE: Form = { symbol: "⊢", name: "entails", ascii: "|-", names: ["\\vdash"] };
 
-const TENSOR: Form = { ascii: "*", symbol: "⊗", name: "tensor" };
-const PAR: Form = { ascii: "|", symbol: "⅋", name: "par" };
-const PAR_WORD: Form = { ascii: "par", symbol: "⅋", name: "par", word: true, hidden: true };
-const WITH: Form = { ascii: "&", symbol: "&", name: "with" };
-const PLUS: Form = { ascii: "+", symbol: "⊕", name: "plus" };
-const LOLLIPOP: Form = { ascii: "-o", symbol: "⊸", name: "linear implication" };
-const OF_COURSE: Form = { ascii: "!", symbol: "!", name: "of course" };
-const WHY_NOT: Form = { ascii: "?", symbol: "?", name: "why not" };
-const ONE: Form = { ascii: "1", symbol: "1", name: "one" };
-const BOTTOM: Form = { ascii: "bot", symbol: "⊥", name: "bottom", word: true };
-const TOP: Form = { ascii: "top", symbol: "⊤", name: "top", word: true };
-const ZERO: Form = { ascii: "0", symbol: "0", name: "zero" };
-const DUAL: Form = { ascii: "~", symbol: "~", name: "negation" };
+const TENSOR: Form = { symbol: "⊗", name: "tensor", ascii: "*", names: ["\\otimes"] };
+const PAR: Form = { symbol: "⅋", name: "par", ascii: "|", names: ["par", "\\parr"] };
+const WITH: Form = { symbol: "&", name: "with", ascii: "&" };
+const PLUS: Form = { symbol: "⊕", name: "plus", ascii: "+", names: ["\\oplus"] };
+const LOLLIPOP: Form = {
+  symbol: "⊸",
+  name: "linear implication",
+  ascii: "-o",
+  names: ["multimap", "\\multimap"],
+};
+const OF_COURSE: Form = { symbol: "!", name: "of course", ascii: "!", hidden: true };
+const WHY_NOT: Form = { symbol: "?", name: "why not", ascii: "?", hidden: true };
+const ONE: Form = { symbol: "1", name: "one", ascii: "1", hidden: true };
+const BOTTOM: Form = { symbol: "⊥", name: "bottom", ascii: "bot", names: ["\\bot"] };
+const TOP: Form = { symbol: "⊤", name: "top", ascii: "top", names: ["\\top"] };
+const ZERO: Form = { symbol: "0", name: "zero", ascii: "0", hidden: true };
+const DUAL: Form = { symbol: "~", name: "negation", ascii: "~" };
 
-const BOX: Form = { ascii: "[]", symbol: "□", name: "necessarily" };
-const DIAMOND: Form = { ascii: "<>", symbol: "◇", name: "possibly" };
+const BOX: Form = { symbol: "□", name: "necessarily", ascii: "[]", names: ["\\Box"] };
+const DIAMOND: Form = { symbol: "◇", name: "possibly", ascii: "<>", names: ["\\Diamond"] };
 
-const LAMBDA: Form = { ascii: "\\", symbol: "λ", name: "lambda" };
-const TYPE_LAMBDA: Form = { ascii: "/\\", symbol: "Λ", name: "type abstraction", at: "prefix" };
+const LAMBDA: Form = { symbol: "λ", name: "lambda", ascii: "\\", names: ["lambda", "\\lambda"] };
+const TYPE_LAMBDA: Form = {
+  symbol: "Λ",
+  name: "type abstraction",
+  ascii: "/\\",
+  names: ["Lambda", "\\Lambda"],
+  at: "prefix",
+};
 const TYPE_AND: Form = { ...AND, at: "infix" };
 
 /** The Greek letters by their names, lower case; each capitalised name gives the capital. */
@@ -106,25 +135,22 @@ const HEBREW: readonly (readonly [string, string])[] = [
   ["daleth", "ℸ"],
 ];
 
-/** Every letter by its name after a backslash: `\alpha` α, `\Alpha` Α, `\aleph` ℵ. */
+/** A letter typed by its name, as a word or after a backslash. */
+const letter = (name: string, symbol: string, said = name): Form => ({
+  symbol,
+  name: said,
+  names: [name, `\\${name}`],
+  hidden: true,
+  letter: true,
+});
+
+/** Every letter by its name: `alpha` or `\alpha` α, `Alpha` Α, `aleph` ℵ. */
 export const LETTERS: readonly Form[] = [
-  ...GREEK.flatMap(([name, small, capital]) => [
-    { ascii: `\\${name}`, symbol: small, name, hidden: true, letter: true },
-    {
-      ascii: `\\${name[0]?.toUpperCase()}${name.slice(1)}`,
-      symbol: capital,
-      name: `capital ${name}`,
-      hidden: true,
-      letter: true,
-    },
-  ]),
-  ...HEBREW.map(([name, symbol]) => ({
-    ascii: `\\${name}`,
-    symbol,
-    name,
-    hidden: true,
-    letter: true,
-  })),
+  ...GREEK.flatMap(([name, small, capital]) => {
+    const Name = `${name[0]?.toUpperCase()}${name.slice(1)}`;
+    return [letter(name, small), letter(Name, capital, `capital ${name}`)];
+  }),
+  ...HEBREW.map(([name, symbol]) => letter(name, symbol)),
 ];
 
 /** A calculus's forms: what its palette offers, in order, then what is typed only. */
@@ -165,18 +191,46 @@ export function formsOf(c: Calculus): readonly Form[] {
       FORALL,
       EXISTS,
       TURNSTILE,
-      PAR_WORD,
     ];
   }
   return [];
 }
 
+/**
+ * The letters a calculus reads as atoms. In lambda-terms λ is the binder, and in System F Λ the
+ * type abstraction: their names are those forms' names there.
+ */
+export function lettersOf(c: Calculus): readonly Form[] {
+  if (c.suite !== "lambda") return LETTERS;
+  const taken = new Set(formsOf(c).map((f) => f.symbol));
+  return LETTERS.filter((f) => !taken.has(f.symbol));
+}
+
 /** What a calculus's palette shows: its forms the palette offers. */
 export const paletteOf = (c: Calculus): readonly Form[] => formsOf(c).filter((f) => !f.hidden);
 
-/** The forms the field replaces as typed: those whose symbol differs, and the letters. */
-export function typedForms(c: Calculus): readonly Form[] {
-  return [...formsOf(c), ...LETTERS].filter((f) => f.symbol !== f.ascii);
+/** Every way a form is typed but its symbol itself: its ASCII form, then its names. */
+export const spellingsOf = (f: Form): readonly string[] =>
+  [...new Set([f.ascii, ...(f.names ?? [])])].filter(
+    (s): s is string => s !== undefined && s !== f.symbol,
+  );
+
+/** A way of typing a symbol that the field replaces. */
+interface Spelling {
+  readonly text: string;
+  readonly form: Form;
+  /** A name of letters: replaced only as a whole word, at the character after it. */
+  readonly word: boolean;
+}
+
+/** A name of letters alone, which turns into its symbol only as a whole word. */
+const WORD = /^\p{L}+$/u;
+
+/** The spellings the field replaces in a calculus: its forms' and its letters'. */
+function spellings(c: Calculus): readonly Spelling[] {
+  return [...formsOf(c), ...lettersOf(c)].flatMap((form) =>
+    spellingsOf(form).map((text) => ({ text, form, word: WORD.test(text) })),
+  );
 }
 
 /** Whether lambda-terms read a backslash as λ, which then ends where its name does. */
@@ -189,102 +243,100 @@ const NAMED = /[\p{L}\p{N}_']/u;
 export interface Replacement {
   readonly start: number;
   readonly end: number;
-  /** What stood there as typed, which Backspace right after brings back. */
+  /** What stood there as typed; Backspace right after gives it back less its last character. */
   readonly typed: string;
   readonly text: string;
 }
 
-/** Whether `ascii` stands where `form` may: as a whole word, before or after an operand. */
-function fits(form: Form, text: string, start: number): boolean {
+/** Whether a spelling stands where its form may: as a whole word, before or after an operand. */
+function fits(s: Spelling, text: string, start: number): boolean {
   const before = text.slice(0, start);
-  if (form.word && NAMED.test(before.at(-1) ?? "")) return false;
-  if (!form.at) return true;
+  // A word stands alone: no name and no backslash before it (`\mu` is LaTeX's, not `mu`).
+  if (s.word && /[\p{L}\p{N}_'\\]/u.test(before.at(-1) ?? "")) return false;
+  if (!s.form.at) return true;
   const last = before.trimEnd().at(-1) ?? "";
   const infix = /[\p{L}\p{N}_')\]]/u.test(last);
-  return form.at === (infix ? "infix" : "prefix");
+  return s.form.at === (infix ? "infix" : "prefix");
 }
 
 /**
- * What the field replaces after a character was typed at `caret - 1`: the longest form that
- * ends at the caret and that no longer form could extend; else the form typed just before the
- * new character, where the character continues no form (`|` then a space gives `⅋ `), a word
- * once a character that continues no name follows it, or, in lambda-terms, a backslash whose
- * name the character ended (`\x.` gives `λx.`). In lambda-terms a letter's name waits as a
- * word does, since `\pi.` binds a variable `pi`: it is the letter unless `.` or `:` follows.
- * Text before `floor` was given back by Backspace and is left as it is. Null where nothing is
- * replaced.
+ * What the field replaces after a character was typed at `caret - 1`: the longest spelling that
+ * ends at the caret and that no longer one could extend; else the spelling typed just before
+ * the new character, where the character continues none (`|` then a space gives `⅋ `), a name
+ * once a character that continues no name follows it (`alpha` then a space gives `α `), or, in
+ * lambda-terms, a backslash whose name the character ended (`\x.` gives `λx.`, `\pi.` `λπ.`).
+ * In lambda-terms every name after a backslash waits as a word does, since `\to.` binds a
+ * variable `to`. Null where nothing is replaced.
  */
-export function replacement(
-  text: string,
-  caret: number,
-  c: Calculus,
-  floor = 0,
-): Replacement | null {
-  const forms = typedForms(c);
-  const from = floor <= caret - 1 ? floor : 0;
-  const typed = text.slice(from, caret);
+export function replacement(text: string, caret: number, c: Calculus): Replacement | null {
+  const all = spellings(c);
+  const typed = text.slice(0, caret);
   const longer = (prefix: string) =>
-    forms.some((f) => f.ascii.length > prefix.length && f.ascii.startsWith(prefix));
-  const prefixOfAny = (prefix: string) => forms.some((f) => f.ascii.startsWith(prefix));
-  /** A form replaced only at the character after it: a keyword, and in lambda-terms a letter. */
-  const waits = (f: Form) => f.word || (binds(c) && f.letter);
+    all.some((s) => s.text.length > prefix.length && s.text.startsWith(prefix));
+  const prefixOfAny = (prefix: string) => all.some((s) => s.text.startsWith(prefix));
+  /** A spelling replaced only at the character after it: a name. */
+  const waits = (s: Spelling) => s.word || (binds(c) && s.text.length > 1 && s.text[0] === "\\");
 
-  // A form complete at the caret, which no longer form could extend.
-  const complete = forms
+  // A spelling complete at the caret, which no longer one could extend.
+  const complete = all
     .filter(
-      (f) =>
-        !waits(f) &&
-        typed.endsWith(f.ascii) &&
-        !longer(f.ascii) &&
-        fits(f, text, caret - f.ascii.length),
+      (s) =>
+        !waits(s) &&
+        typed.endsWith(s.text) &&
+        !longer(s.text) &&
+        fits(s, text, caret - s.text.length),
     )
-    .sort((a, b) => b.ascii.length - a.ascii.length)[0];
+    .sort((a, b) => b.text.length - a.text.length)[0];
   if (complete)
     return {
-      start: caret - complete.ascii.length,
+      start: caret - complete.text.length,
       end: caret,
-      typed: complete.ascii,
-      text: complete.symbol,
+      typed: complete.text,
+      text: complete.form.symbol,
     };
 
-  // A form that waited before the character just typed.
+  // A spelling that waited before the character just typed.
   const next = typed.at(-1) ?? "";
   const before = typed.slice(0, -1);
   const end = caret - 1;
   if (!NAMED.test(next)) {
-    // A binder's name ends at its `.` or `:`, a letter's name too.
+    // A binder's name ends at its `.` or `:`; a letter's name there is the letter.
     const bound = /\\[\p{L}_][\p{L}\p{N}_']*$/u.exec(before);
-    if (binds(c) && bound && (next === "." || next === ":"))
+    if (binds(c) && bound && (next === "." || next === ":")) {
+      const name = bound[0].slice(1);
+      const named = all.find((s) => s.word && s.form.letter && s.text === name);
       return {
         start: end - bound[0].length,
         end: caret,
         typed: bound[0] + next,
-        text: `λ${bound[0].slice(1)}${next}`,
+        text: `λ${named?.form.symbol ?? name}${next}`,
       };
-    const word = forms
-      .filter((f) => waits(f) && before.endsWith(f.ascii) && fits(f, text, end - f.ascii.length))
-      .sort((a, b) => b.ascii.length - a.ascii.length)[0];
-    if (word) {
-      const taken = word.absorbs && next === " ";
+    }
+    const name = all
+      .filter((s) => waits(s) && before.endsWith(s.text) && fits(s, text, end - s.text.length))
+      .sort((a, b) => b.text.length - a.text.length)[0];
+    if (name) {
+      const taken = name.form.absorbs && next === " ";
       return {
-        start: end - word.ascii.length,
+        start: end - name.text.length,
         end: caret,
-        typed: word.ascii + next,
-        text: word.symbol + (taken ? "" : next),
+        typed: name.text + next,
+        text: name.form.symbol + (taken ? "" : next),
       };
     }
   }
-  for (let length = Math.min(before.length, 8); length >= 1; length--) {
+  const most = Math.max(...all.map((s) => s.text.length));
+  for (let length = Math.min(before.length, most); length >= 1; length--) {
     const pending = before.slice(before.length - length);
     if (!longer(pending) || prefixOfAny(pending + next)) continue;
     const start = end - length;
-    const form = forms.find((f) => !waits(f) && f.ascii === pending && fits(f, text, start));
+    const form = all.find((s) => !waits(s) && s.text === pending && fits(s, text, start));
     if (form)
       return {
         start,
         end: caret,
         typed: pending + next,
-        text: form.symbol + next,
+        text: form.form.symbol + next,
       };
     if (binds(c) && pending.startsWith("\\") && /^\\[\p{L}]*$/u.test(pending))
       return {

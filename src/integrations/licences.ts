@@ -71,11 +71,6 @@ export const FONTS: readonly { family: string; files: string; licence: string; o
     files: "ysabeau-office-",
     licence: "node_modules/@fontsource/ysabeau-office/LICENSE",
   },
-  {
-    family: "AtkinsonHyperlegibleMono",
-    files: "atkinson-hyperlegible-mono-",
-    licence: "node_modules/@fontsource/atkinson-hyperlegible-mono/LICENSE",
-  },
 ];
 
 /** The licence file served beside a family's fonts. */

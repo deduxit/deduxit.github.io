@@ -1007,21 +1007,13 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     stage.addEventListener("pointercancel", up);
     stage.addEventListener("wheel", wheel, { passive: false });
     for (const type of ["gesturestart", "gesturechange"]) stage.addEventListener(type, gesture);
-    // A panel that opens narrows the stage, and the symbols that open under the field shorten
-    // it: the drawing moves with its middle, so that neither covers it (and back when it closes).
-    // A window's own change of height moves nothing, as before the symbols.
+    // A panel that opens narrows the stage: the drawing moves aside with its middle, so that the
+    // panel does not cover it (and back when the panel closes).
     let width = stage.clientWidth;
-    const symbolsOf = () =>
-      Number.parseFloat(getComputedStyle(stage).getPropertyValue("--size-symbols")) || 0;
-    let symbols = symbolsOf();
     const narrowed = new ResizeObserver(() => {
       const now = stage.clientWidth;
-      const shortened = symbolsOf();
-      const dx = width > 0 ? (now - width) / 2 : 0;
-      const dy = (symbols - shortened) / 2;
-      if (dx !== 0 || dy !== 0) move({ ...camera(), x: camera().x + dx, y: camera().y + dy });
+      if (width > 0 && now !== width) move({ ...camera(), x: camera().x + (now - width) / 2 });
       width = now;
-      symbols = shortened;
       setDrawn((n) => n + 1);
     });
     narrowed.observe(stage);

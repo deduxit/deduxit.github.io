@@ -146,13 +146,12 @@ Rules:
 |---|---|
 | Gentium Book Plus, 700 | The word mark; a page's headings (Settings, a pack's title, the logics' names on the new tab view) |
 | Ysabeau Office, 400, 500 and 600 | All interface text |
-| The math font chosen in Settings (Euler Math at first), 400 only | Every formula, wherever it stands, and each symbol of a formula being typed |
-| Atkinson Hyperlegible Mono, 400 | What is still ASCII in a formula being typed (the fields, `->` before it becomes →), and ASCII syntax in a sentence |
+| The math font chosen in Settings (Euler Math at first), 400 only | Every formula, wherever it stands, a formula being typed too |
 | The system's monospace | What a text export writes |
 
-The author amended D25 on 2026-12-01: the math font is for what is
-already math. In a field the two faces share one line, character by
-character: `forall` is mono until it becomes ∀.
+The author tried a mono face for the ASCII of a formula being typed
+(2026-12-01) and went back to the math font throughout (2026-12-02):
+`->` and `forall` are in Euler Math until they become → and ∀.
 
 Interface sizes are four: 12, 14, 15 and 16 pixels.
 
@@ -389,6 +388,7 @@ Ten groups, by what a visitor wants to do. "Board" names where the design is dra
 | Choose the logic | Four symbols on the new tab view, ordinary logic first | D1 |
 | Type a sequent | In the bottom box, on the new tab view or after a logic is chosen; Enter makes the sequent the first goal and a chip at the top | D1 |
 | Type with a plain keyboard | The same: on Enter the text in the box and in the chip is written in signs | D1 |
+| Type a symbol | Its ASCII form (`->`), its name as a whole word (`par`, `alpha`) or its LaTeX name (`\alpha`) turns into it as typed; Backspace right after gives back what was typed less its last character. The box's symbols button opens a card of the suite's symbols laid over the page above the box, moving nothing; a symbol's tip lists its spellings; Escape or a press outside closes it | D1 |
 | Learn that the text is not a sequent | The bottom box's border turns red and a line over it says the problem, a keyword first; typing takes it away. Nothing else changes | D1 |
 | Try an example | With the guide on and a logic chosen, a sentence and that logic's examples over the bottom box; a press puts one in the box | D1 |
 | Open a file | "Open a file" on the new tab view; the file's sequent opens with its proof, and a line over the bottom box names the file. Import among a view's tools does the same | D1 |

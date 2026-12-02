@@ -76,11 +76,8 @@
   --font-head: "Gentium Book Plus", Georgia, serif;
   /* What a text export writes. */
   --font-mono: ui-monospace, monospace;
-  /* Every formula and rule name. */
+  /* Every formula and rule name, a formula as typed too. */
   --font-math: "Euler Math", "Neo Euler", serif;
-  /* A formula as typed, and ASCII syntax in text: what is still ASCII in the mono face, each
-     symbol in the math font (formula.css). */
-  --font-formula: "Formula Mono", var(--font-math);
   /* The other math fonts Settings may set the formulas in. */
   --font-math-stix-two: "STIX Two Math", serif;
   --font-math-garamond: "Garamond-Math", serif;
@@ -224,9 +221,6 @@
   /* The toggles' height at the stage's top left as the page measures it (Frame.tsx); the new
      tab view starts below them. */
   --size-toggles: 0rem;
-  /* The symbols' card over the bottom box as the page measures it (Symbols.tsx), none while it
-     is closed: the stage ends above it. */
-  --size-symbols: 0rem;
   /* The least height of a compact window's frame: a shorter window scrolls the page instead. */
   --size-frame-least: 30rem;
   /* The bottom box, its Enter, its most width. */
