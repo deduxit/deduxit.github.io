@@ -10,6 +10,7 @@ import {
   LETTERS,
   lettersOf,
   paletteOf,
+  quotable,
   replacement,
   spellingsOf,
 } from "./symbols";
@@ -55,8 +56,8 @@ describe("typing turns each ASCII form into its symbol", () => {
     expect(typed("alpha, Alpha |- pi ", CLASSICAL)).toBe("α, Α ⊢ π ");
     expect(typed("aleph beth gimel daleth ", LINEAR)).toBe("ℵ ℶ ℷ ℸ ");
     // Only a whole name: within a longer name, or before a digit, `_` or `'`, it is typed as is.
-    expect(typed("alphabet, betas, p_1, pi1, pi' |- api ", CLASSICAL)).toBe(
-      "alphabet, betas, p_1, pi1, pi' ⊢ api ",
+    expect(typed("alphabet, betas, p_x, pi1, pi' |- api ", CLASSICAL)).toBe(
+      "alphabet, betas, p_x, pi1, pi' ⊢ api ",
     );
   });
 
@@ -102,6 +103,32 @@ describe("typing turns each ASCII form into its symbol", () => {
       expect(read(untyped, ascii)).not.toHaveProperty("refused");
       expect(read(untyped, typed(keys, untyped))).toEqual(read(untyped, ascii));
     }
+  });
+
+  it("leaves a quoted word as it is, its closing quote no trigger", () => {
+    expect(typed('"alpha", "and" |- "pi" -> alpha ', CLASSICAL)).toBe('"alpha", "and" ⊢ "pi" → α ');
+    expect(typed('"multimap" -o a ', LINEAR)).toBe('"multimap" ⊸ a ');
+    // Nothing turns inside the quotes, `->` neither.
+    expect(typed('"a->b', CLASSICAL)).toBe('"a->b');
+    expect(replacement('"alpha"', 7, CLASSICAL)).toBeNull();
+  });
+
+  it("writes a name's sub- and superscript digits, and an index letter below the line", () => {
+    expect(typed("p_1, q_12 |- A^2, alpha_1, p_i, x_n ", CLASSICAL)).toBe(
+      "p₁, q₁₂ ⊢ A², α₁, pᵢ, xₙ ",
+    );
+    // Within a name, or with another letter, it stays as typed; linear logic's `A^` is a negation.
+    expect(typed("p_1x, is_a, has_x, p_q, x^n ", CLASSICAL)).toBe("p_1x, is_a, has_x, p_q, x^n ");
+    expect(typed("A^, B^2 ", LINEAR)).toBe("A^, B² ");
+    // In lambda-terms `x₁` is the variable `x1`: `x_1` stays the name typed.
+    expect(typed("\\x_1. x_1 ", lambda("untyped"))).toBe("λx_1. x_1 ");
+    // Backspace right after gives back what was typed less its last character.
+    expect(replacement("p_1 ", 4, CLASSICAL)).toEqual({
+      start: 0,
+      end: 4,
+      typed: "p_1 ",
+      text: "p₁ ",
+    });
   });
 
   it("waits on a form a longer one may still become", () => {
@@ -253,6 +280,48 @@ describe("every spelling reads through deduxit as its form's ASCII form", () => 
 
   it("offers in each palette only what the suite reads", () => {
     for (const c of CALCULI) for (const f of paletteOf(c)) expect(f.hidden).toBeFalsy();
+  });
+
+  it("reads a quoted name as the atom it names, and refuses a quoted keyword", () => {
+    for (const c of CALCULI.filter((c) => c.suite !== "lambda" && c !== linear("lambek")))
+      for (const f of formsOf(c)) {
+        const word = quotable(f, c);
+        if (!word) continue;
+        const text = typed(`"${word}" |- "${word}" `, c);
+        expect(text, label(c)).toBe(`"${word}" ⊢ "${word}" `);
+        expect(read(c, text), `${label(c)} "${word}"`).not.toHaveProperty("refused");
+        expect(JSON.stringify(read(c, text)), `${label(c)} "${word}"`).toContain(`"${word}"`);
+      }
+    // In lambda-terms a quoted name is a variable, or in a typed calculus a type's atom.
+    for (const c of CALCULI.filter((c) => c.suite === "lambda"))
+      for (const f of formsOf(c)) {
+        const word = quotable(f, c);
+        if (!word || c.suite !== "lambda") continue;
+        const term = c.calculus.startsWith("untyped")
+          ? `\\"${word}". "${word}"`
+          : `\\x:"${word}". x`;
+        expect(typed(`${term} `, c), `${label(c)} "${word}"`).toBe(`${term.replace("\\", "λ")} `);
+        expect(read(c, term), `${label(c)} "${word}"`).not.toHaveProperty("refused");
+      }
+    for (const [c, keywords] of [
+      [CLASSICAL, ["true", "false", "top", "bot", "forall", "exists"]],
+      [K, ["true", "false", "top", "bot"]],
+      [LINEAR, ["par", "top", "bot", "forall", "exists"]],
+    ] as const)
+      for (const word of keywords)
+        expect(read(c, `"${word}" |- "${word}"`), `${label(c)} "${word}"`).toHaveProperty(
+          "refused",
+        );
+  });
+
+  it("reads each scripted name as an atom of its own", () => {
+    for (const c of [CLASSICAL, K, LINEAR]) {
+      const text = typed("p_1, A^2, alpha_1 |- p_i ", c);
+      expect(text).toBe("p₁, A², α₁ ⊢ pᵢ ");
+      const read_ = JSON.stringify(read(c, text));
+      for (const name of ["p₁", "A²", "α₁", "pᵢ"])
+        expect(read_, `${label(c)} ${name}`).toContain(`"${name}"`);
+    }
   });
 
   it("leaves out of every palette the signs typed as they are shown", () => {

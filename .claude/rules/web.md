@@ -427,8 +427,25 @@ the page reads.
 - **It is an input method of the page**, as Lean's and Agda's are of their editors: what the
   field holds is text deduxit reads as it is, and nothing rewrites it before deduxit reads it
   (a name left unturned at Enter stays a name). deduxit's syntax does not learn the names (it
-  grows by new tokens only, and `alpha` reads today as an atom); a quoted name and sub- and
-  superscripts wait for the library.
+  grows by new tokens only, and `alpha` reads as an atom); a word is kept by quoting it, which
+  deduxit reads since its quoted names (`"alpha"` is the atom `alpha`, a quoted keyword such as
+  `"par"` refused, a parse error the page shows as any other).
+- **Quotes and scripts** (`replacement`): between a `"` and its closing `"` nothing turns, and
+  the closing quote is no trigger; the opening one is (`\"x"` gives `λ"x"`). A name's script
+  turns with it at the trigger: `_` and digits below the line (`p_1` `p₁`), `^` and digits above
+  (`A^2` `A²`; `^` alone stays linear logic's negation), `_` and an index letter `i j k m n`
+  below (`pᵢ`, Unicode's own subscripts), a Greek name with its script (`alpha_1` `α₁`). Only
+  those letters, so that `is_a` or `has_x` stays the name typed; Unicode lacks most subscript
+  letters anyway, and those it has are `XID_Continue`, which deduxit reads. Not in lambda-terms
+  (`scripted`): there deduxit reads `x₁` as the variable `x1`, so `x_1` would turn into another
+  name than the one typed. A scripted name is another atom than its ASCII form (`p₁` is not
+  `p_1` or `p1`), as typing always gives it. Backspace gives back what was typed less its last
+  character, as for any replacement. The tips say the quotes: the symbols button's ('Symbols;
+  "alpha" in quotes stays a word', `SYMBOLS_TIP`) and a palette symbol's where a name of it
+  would turn (`quotable`: not the suite's keywords, which deduxit refuses quoted, `keywordsOf`).
+  No tip on the field itself: shown on focus, it would cover the problem line over the box while
+  one types. `symbols.test.ts` reads each quoted name as its atom, each quoted keyword refused,
+  and each scripted name as an atom of its own in ordinary, modal and linear logic.
 - **Each symbol is one table entry** (`Form` in `formsOf`, `LETTERS`): its accessible name, its
   ASCII form where deduxit has one, and its other spellings (`names`): a name as a whole word,
   as Typst's math mode writes it (deduxit's keywords `par` `top` `bot` `true` `false` `forall`
@@ -453,7 +470,7 @@ the page reads.
   waits for the next character and is replaced if that character continues none (`|` then a
   space, `\to` before `\top`); a name of letters only as a whole word (no letter, digit, `_`,
   `'` or `\` before it, since `\mu` is LaTeX's), at the next character that is no name's, so
-  `alphabet`, `topic`, `p_1` and `pi'` stay as typed (`forall` and `exists` take a following
+  `alphabet`, `topic`, `p_x` and `pi'` stay as typed (`forall` and `exists` take a following
   space in: `∀x`). Lambda-terms' `\` waits for its name to end (`\x.` gives `λx.`), and every
   backslash name waits there as a word does: `\to.` binds `to`, `\pi.` binds π (`pi` is π
   everywhere), `\lambda.` binds `lambda`. `/\` is Λ where a term starts and ∧ after an operand

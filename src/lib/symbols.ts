@@ -226,6 +226,20 @@ interface Spelling {
 /** A name of letters alone, which turns into its symbol only as a whole word. */
 const WORD = /^\p{L}+$/u;
 
+/** The words a suite holds as its own, which it refuses quoted too (`"par"` in linear logic). */
+function keywordsOf(c: Calculus): ReadonlySet<string> {
+  if (c.suite === "linear") return new Set(["par", "top", "bot", "forall", "exists"]);
+  if (c.suite === "lambda") return new Set(["forall"]);
+  return new Set(["true", "false", "top", "bot", "forall", "exists"]);
+}
+
+/**
+ * The name of a form that quotes keep as a word (`"and"` stays the atom `and`): its first name
+ * of letters that the suite does not hold as a keyword, if any.
+ */
+export const quotable = (f: Form, c: Calculus): string | undefined =>
+  spellingsOf(f).find((s) => WORD.test(s) && !keywordsOf(c).has(s));
+
 /** The spellings the field replaces in a calculus: its forms' and its letters'. */
 function spellings(c: Calculus): readonly Spelling[] {
   return [...formsOf(c), ...lettersOf(c)].flatMap((form) =>
@@ -235,6 +249,37 @@ function spellings(c: Calculus): readonly Spelling[] {
 
 /** Whether lambda-terms read a backslash as λ, which then ends where its name does. */
 const binds = (c: Calculus) => c.suite === "lambda";
+
+/**
+ * Whether a name takes sub- and superscripts as typed (`p_1` gives `p₁`). Not in lambda-terms:
+ * there deduxit reads `x₁` as the variable `x1`, so `x_1` would turn into another name than the
+ * one typed.
+ */
+export const scripted = (c: Calculus) => c.suite !== "lambda";
+
+/** The subscript digits, `₀` to `₉`. */
+const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
+/** The superscript digits, `⁰` to `⁹`. */
+const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+/**
+ * The index letters a subscript takes, each as Unicode writes it below the line: `p_i` gives
+ * `pᵢ`. Only these, so that a name such as `is_a` or `has_x` stays as typed.
+ */
+const INDICES: Readonly<Record<string, string>> = { i: "ᵢ", j: "ⱼ", k: "ₖ", m: "ₘ", n: "ₙ" };
+
+/**
+ * A name typed with a script at its end (`p_1`, `A^2`, `alpha_i`), the name a whole word: its
+ * name, `_` or `^`, and the digits or the index letter. A superscript takes digits alone, since
+ * linear logic's `A^` is a negation.
+ */
+const SCRIPTED = /(?<![\p{L}\p{N}_'\\])(\p{L}[\p{L}\p{N}_']*?)(?:_([0-9]+|[ijkmn])|\^([0-9]+))$/u;
+
+/** The name a script ends written with it: `_12` as `₁₂`, `_i` as `ᵢ`, `^2` as `²`. */
+function scriptOf(sub: string | undefined, sup: string | undefined): string {
+  if (sup) return [...sup].map((d) => SUPERSCRIPT[Number(d)]).join("");
+  if (sub && INDICES[sub]) return INDICES[sub];
+  return [...(sub ?? "")].map((d) => SUBSCRIPT[Number(d)]).join("");
+}
 
 /** A character that continues a name: a letter, a digit, `_` or `'`. */
 const NAMED = /[\p{L}\p{N}_']/u;
@@ -266,11 +311,17 @@ function fits(s: Spelling, text: string, start: number): boolean {
  * once a character that continues no name follows it (`alpha` then a space gives `α `), or, in
  * lambda-terms, a backslash whose name the character ended (`\x.` gives `λx.`, `\pi.` `λπ.`).
  * In lambda-terms every name after a backslash waits as a word does, since `\to.` binds a
- * variable `to`. Null where nothing is replaced.
+ * variable `to`. A name's script turns with it at that character (`p_1` then a space gives
+ * `p₁ `, `alpha_1` `α₁`). Between a quote and its closing quote nothing turns, and the closing
+ * quote is no trigger: `"alpha"` stays the word deduxit reads as the atom `alpha`. Null where
+ * nothing is replaced.
  */
 export function replacement(text: string, caret: number, c: Calculus): Replacement | null {
   const all = spellings(c);
   const typed = text.slice(0, caret);
+  // Inside quotes, or at the quote that closes them; the quote that opens them is a trigger.
+  const open = (typed.match(/"/g) ?? []).length % 2 === 1;
+  if (open !== typed.endsWith('"')) return null;
   const longer = (prefix: string) =>
     all.some((s) => s.text.length > prefix.length && s.text.startsWith(prefix));
   const prefixOfAny = (prefix: string) => all.some((s) => s.text.startsWith(prefix));
@@ -310,6 +361,17 @@ export function replacement(text: string, caret: number, c: Calculus): Replaceme
         end: caret,
         typed: bound[0] + next,
         text: `λ${named?.form.symbol ?? name}${next}`,
+      };
+    }
+    const script = scripted(c) ? SCRIPTED.exec(before) : null;
+    if (script) {
+      const [whole, base = "", sub, sup] = script;
+      const letter = all.find((s) => s.word && s.form.letter && s.text === base);
+      return {
+        start: end - whole.length,
+        end: caret,
+        typed: whole + next,
+        text: (letter?.form.symbol ?? base) + scriptOf(sub, sup) + next,
       };
     }
     const name = all

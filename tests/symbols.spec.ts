@@ -148,8 +148,20 @@ test("each suite's spellings turn into symbols as typed, and Backspace right aft
 
   // A name within a longer one, or before a digit, `_` or `'`, stays as typed.
   await box.fill("");
-  await box.pressSequentially("alphabet, falsehood, p_1, pi' |- pi1 ");
-  await expect(box).toHaveValue("alphabet, falsehood, p_1, pi' ⊢ pi1 ");
+  await box.pressSequentially("alphabet, falsehood, p_x, pi' |- pi1 ");
+  await expect(box).toHaveValue("alphabet, falsehood, p_x, pi' ⊢ pi1 ");
+
+  // A quoted word stays a word, its closing quote no trigger; a name's script turns with it.
+  await box.fill("");
+  await box.pressSequentially('"alpha" -> alpha, p_1, A^2 ');
+  await expect(box).toHaveValue('"alpha" → α, p₁, A² ');
+  await box.press("Backspace");
+  await expect(box).toHaveValue('"alpha" → α, p₁, A^2');
+  // deduxit reads the quoted word as the atom `alpha`: the sequent starts.
+  await box.fill("");
+  await box.pressSequentially('"alpha", p_1 |- p_1 ');
+  await box.press("Enter");
+  await expect(page.getByRole("tab", { name: /^"alpha", p₁ ⊢ p₁ ?, 1 goal open/ })).toBeVisible();
 
   // A logic chosen on the new tab view keeps the field's text: each suite starts on an empty one.
   await calculus(page, ["Linear"]);
@@ -219,6 +231,8 @@ test("the palette, collapsed at first, inserts each symbol of the suite at the c
   // the toolbar, the disclosure's content.
   await box.press("Tab");
   await expect(disclosure).toBeFocused();
+  // Its tip says how to keep a name a word.
+  await expect(page.locator(".tip")).toHaveText('Symbols; "alpha" in quotes stays a word');
   await page.keyboard.press("Enter");
   await expect(disclosure).toHaveAttribute("aria-expanded", "true");
   const bar = page.getByRole("toolbar", { name: "Symbols" });
@@ -256,7 +270,10 @@ test("the palette, collapsed at first, inserts each symbol of the suite at the c
   await page.keyboard.press("Tab");
   await expect(bar.getByRole("button", { name: "not" })).toBeFocused();
   // The keyboard's focus shows the tip: every way to type the symbol.
-  await expect(page.locator(".tip")).toHaveText("not: type ~ or not or \\neg or \\lnot");
+  // The tip also says how to keep a name a word.
+  await expect(page.locator(".tip")).toHaveText(
+    'not: type ~ or not or \\neg or \\lnot; "not" stays a word',
+  );
   await page.keyboard.press("ArrowRight");
   await expect(bar.getByRole("button", { name: "and", exact: true })).toBeFocused();
   await page.keyboard.press("End");

@@ -35,7 +35,7 @@ import square from "../logo/square-light.svg?raw";
 import wordmark from "../logo/wordmark-band.svg?raw";
 import type { Proof, Prover } from "./state";
 import { Sign } from "./Signs";
-import { SymbolBar, symbolField } from "./Symbols";
+import { SYMBOLS_TIP, SymbolBar, symbolField } from "./Symbols";
 import { redoStructure, undoStructure } from "./Structure";
 import { Toggles } from "./Toggles";
 import { useWorkspace } from "./Workspace";
@@ -1275,7 +1275,7 @@ export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element })
             aria-label="Symbols"
             aria-expanded={symbols() ? "true" : "false"}
             aria-controls={symbols() ? "box-symbols" : undefined}
-            data-tip="Symbols"
+            data-tip={SYMBOLS_TIP}
             onClick={() => setSymbols(!symbols())}
           >
             <Sign name="symbols" />

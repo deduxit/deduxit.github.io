@@ -11,7 +11,14 @@
 
 import { createSignal, For, onCleanup, Show } from "solid-js";
 import type { Calculus } from "../lib/suites";
-import { type Form, paletteOf, type Replacement, replacement, spellingsOf } from "../lib/symbols";
+import {
+  type Form,
+  paletteOf,
+  quotable,
+  type Replacement,
+  replacement,
+  spellingsOf,
+} from "../lib/symbols";
 import { Sign } from "./Signs";
 import { rove } from "./ui";
 
@@ -118,11 +125,20 @@ function insert(field: HTMLInputElement | undefined, text: string) {
   write(field, start, end, text);
 }
 
-/** A palette button's tip: what the symbol is, then every way to type it. */
-const tipOf = (f: Form) => {
+/**
+ * A palette button's tip: what the symbol is, every way to type it, and how quotes keep its name
+ * a word where one turns into it (`"and"`).
+ */
+const tipOf = (f: Form, c: Calculus) => {
   const ways = spellingsOf(f);
-  return ways.length > 0 ? `${f.name}: type ${ways.join(" or ")}` : f.name;
+  if (ways.length === 0) return f.name;
+  const word = quotable(f, c);
+  const kept = word ? `; "${word}" stays a word` : "";
+  return `${f.name}: type ${ways.join(" or ")}${kept}`;
 };
+
+/** The tip of a field's symbols button: what it opens, and how to keep a name a word. */
+export const SYMBOLS_TIP = 'Symbols; "alpha" in quotes stays a word';
 
 /** Whether the browser places an element by its anchor (CSS anchor positioning). */
 const anchored = () =>
@@ -253,7 +269,7 @@ export function SymbolBar(props: {
             data-rove
             tabIndex={i() === 0 ? 0 : -1}
             aria-label={f.name}
-            data-tip={tipOf(f)}
+            data-tip={tipOf(f, props.calculus)}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => insert(props.field(), f.symbol)}
           >
@@ -285,7 +301,7 @@ export function SymbolsDisclosure(props: {
         type="button"
         class={props.icon ? "box-symbols" : "btn symbols-toggle"}
         aria-label={props.icon ? "Symbols" : undefined}
-        data-tip={props.icon ? "Symbols" : undefined}
+        data-tip={SYMBOLS_TIP}
         aria-expanded={open() ? "true" : "false"}
         aria-controls={open() ? props.id : undefined}
         onClick={() => setOpen(!open())}
