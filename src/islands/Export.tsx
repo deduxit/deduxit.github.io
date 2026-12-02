@@ -275,7 +275,7 @@ export function ExportPanel(props: {
     const now = new Date();
     return JSON.stringify({
       limits: { work: s.budget },
-      styles: {
+      export: {
         latex: { form, labels: l.labels },
         typst: { form, labels: l.labels },
         text: { labels: l.labels, bar: l.bar },

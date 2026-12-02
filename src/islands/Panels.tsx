@@ -106,7 +106,7 @@ export function ImportPanel(props: { prover: Prover; ui: Ui }) {
 }
 
 /**
- * A row of Settings' net drawing: a field of the net's look (`styles.svg.net_look`) and its
+ * A row of Settings' net drawing: a field of the net's look (`export.svg.net_look`) and its
  * values, or with no field a choice of whole looks, each pressed when the look is it.
  */
 function LookRow<K extends keyof NetLook>(props: {

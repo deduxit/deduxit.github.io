@@ -157,7 +157,7 @@ function Building(props: { prover: Prover; name: string }) {
           session,
           JSON.stringify({
             limits: { work: props.prover.settings().budget },
-            styles: { svg: { font_size: 30, font: props.prover.settings().stageFont } },
+            export: { svg: { font_size: 30, font: props.prover.settings().stageFont } },
           }),
         )
         .catch(() => null),

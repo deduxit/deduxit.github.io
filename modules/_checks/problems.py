@@ -2,7 +2,7 @@
 # Licensed under the EUPL
 
 # The store of problems against deduxit's command at the flake's pinned input:
-# every problem's verdict and fragment are the ones `deduxit prove` gives (one
+# every problem's verdict and fragment are the ones `deduxit prove linear` gives (one
 # batch, deterministic, a time limit each), every provable problem has a
 # session of its very sequent (its cut formulas aside) and mode that `deduxit
 # interact --state` resumes and `proof` accepts (exit 0), and no unprovable
@@ -15,14 +15,6 @@ import subprocess
 import sys
 import tempfile
 
-FLAGS = {
-    "classical": [],
-    "affine": ["--affine"],
-    "mix": ["--mix"],
-    "affine-mix": ["--affine", "--mix"],
-    "intuitionistic": ["--intuitionistic"],
-    "intuitionistic-affine": ["--intuitionistic", "--affine"],
-}
 VERDICT = {"provable": "proved", "unprovable": "unprovable"}
 
 
@@ -44,13 +36,13 @@ def proves(deduxit, tmp, held, sequent, mode):
     # conclusion is compared, as the command prints both.
     if "cuts" not in held:
         return held == sequent
-    logic = ["--intuitionistic"] if mode.startswith("intuitionistic") else []
+    logic = ["--mode", "intuitionistic"] if mode.startswith("intuitionistic") else []
 
     def printed(doc):
         path = pathlib.Path(tmp) / "sequent.json"
         path.write_text(json.dumps(doc))
         return subprocess.run(
-            [deduxit, "seq", "print", *logic, "--file", str(path)],
+            [deduxit, "seq", "print", "linear", *logic, "--file", str(path)],
             capture_output=True,
             text=True,
             check=True,
@@ -75,6 +67,7 @@ def main(store, deduxit):
             [
                 deduxit,
                 "prove",
+                "linear",
                 "--input-format",
                 "jsonl",
                 "--format",

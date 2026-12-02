@@ -231,7 +231,7 @@ function Read(props: { prover: Prover }) {
           typing,
           JSON.stringify({
             limits: { work: props.prover.settings().budget },
-            styles: { svg: { font_size: 30, font: font() } },
+            export: { svg: { font_size: 30, font: font() } },
           }),
         )
         .catch(() => null),

@@ -217,7 +217,7 @@ export function NaturalView(props: { prover: Prover }) {
       api()
         .draw(
           session,
-          settings({ view: { layout: chosen }, styles: { svg: { font_size: 30, font } } }),
+          settings({ view: { layout: chosen }, export: { svg: { font_size: 30, font } } }),
         )
         .then((svg) => ({ svg }))
         .catch((thrown) => ({ refused: failureOf(thrown).message })),

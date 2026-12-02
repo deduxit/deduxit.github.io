@@ -2,7 +2,7 @@
 # Licensed under the EUPL
 
 # The ordinary suite's store against deduxit's command at the flake's pinned input:
-# every problem's verdict in its logic is the one `deduxit prove --logic` gives
+# every problem's verdict in its logic is the one `deduxit prove ordinary` gives
 # (exit 0 valid, 1 not valid), and every session beside a problem, a worked
 # proof in the sequent calculus, by natural deduction or as a tableau
 # (`<id>.sequent.json`, `<id>.natural.json`, `<id>.tableau.json`), is a
@@ -36,7 +36,16 @@ def main(store, deduxit):
     for path in problems:
         meta = front_matter(path)
         decided = subprocess.run(
-            [deduxit, "prove", "--logic", meta["logic"], "--quiet", "--timeout", "20s"]
+            [
+                deduxit,
+                "prove",
+                "ordinary",
+                "--logic",
+                meta["logic"],
+                "--quiet",
+                "--timeout",
+                "20s",
+            ]
             + [meta["sequent"]],
             capture_output=True,
             check=False,

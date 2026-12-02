@@ -92,7 +92,7 @@ describe("the step tree", () => {
   });
 
   it("with the invertible rules applied by themselves, undoes the step they followed", () => {
-    const on = JSON.stringify({ interactive: { invertible: true } });
+    const on = JSON.stringify({ session: { invertible: true } });
     const begin = (text: string): Played => {
       const read = JSON.parse(deduxit.read(text, S));
       return JSON.parse(deduxit.start("linear", JSON.stringify(read.sequent), "classical", on));

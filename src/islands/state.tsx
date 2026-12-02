@@ -345,9 +345,9 @@ export interface Settings {
   singleKeys: boolean;
   /** Whether the guide is on: the tools' names, a sentence of help, the examples. */
   guide: boolean;
-  /** How a net is drawn, `styles.svg.net`: every formula written, or compact. */
+  /** How a net is drawn, `export.svg.net`: every formula written, or compact. */
   net: NetDrawing;
-  /** How a net looks, `styles.svg.net_look`: deduxit's own look, the textbooks', or a mix. */
+  /** How a net looks, `export.svg.net_look`: deduxit's own look, the textbooks', or a mix. */
   netLook: NetLook;
   /**
    * The engine every search is forced to, `search.engine`; null for deduxit's own choice. Never
@@ -356,19 +356,19 @@ export interface Settings {
   engine: string | null;
   /** The math font the stage's drawing, its formulas and the tabs' sequents are set in. */
   stageFont: MathFont;
-  /** The math font the SVG, PNG and PDF exports are set in, `styles.svg.font`; null for the stage's. */
+  /** The math font the SVG, PNG and PDF exports are set in, `export.svg.font`; null for the stage's. */
   font: MathFont | null;
   /** Whether deduxit applies every invertible rule by itself after each step, `interactive.invertible`. */
   invertible: boolean;
   /** Whether a classical derivation is drawn two-sided, as its sequent was written, `view.classical`. */
   twoSided: boolean;
-  /** The most steps an elimination to the end takes, `cut.steps`. */
+  /** The most steps an elimination to the end takes, `linear.cut.steps`. */
   cutSteps: number;
   /** Whether an ordinary derivation draws its weakenings and contractions, `view.structural`. */
   structural: "admissible" | "explicit";
-  /** How deep a witness the search builds at first order, `search.witness_depth`. */
+  /** How deep a witness the search builds at first order, `linear.search.witness_depth`. */
   witnessDepth: number;
-  /** The most instances of quantified formulas a first-order search holds, `search.instances`. */
+  /** The most instances of quantified formulas a first-order search holds, `linear.search.instances`. */
   instances: number;
   /** The most terms a first-order session or sequent holds, `limits.terms`. */
   terms: number;
@@ -482,7 +482,7 @@ export const TEXTBOOK_LOOK: NetLook = { premises: "plain", conclusions: "bottom"
 export const sameLook = (a: NetLook, b: NetLook) =>
   a.premises === b.premises && a.conclusions === b.conclusions && a.whyNot === b.whyNot;
 
-/** A look as deduxit's settings write it, `styles.svg.net_look`. */
+/** A look as deduxit's settings write it, `export.svg.net_look`. */
 export const lookJson = (look: NetLook) => ({
   premises: look.premises,
   conclusions: look.conclusions,
@@ -846,8 +846,8 @@ export function createProver(say: (text: string) => void = () => undefined) {
     };
     return JSON.stringify({
       limits: { work: budget, ...(s.terms !== DEFAULT_TERMS ? { terms: s.terms } : {}) },
-      ...(Object.keys(search).length ? { search } : {}),
-      ...(invertible ? { interactive: { invertible } } : {}),
+      ...(Object.keys(search).length ? { linear: { search } } : {}),
+      ...(invertible ? { session: { invertible } } : {}),
       ...viewJson(s),
     });
   };
@@ -865,7 +865,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
     const s = { ...settings(), structural };
     return JSON.stringify({
       limits: { work: budget, ...(s.terms !== DEFAULT_TERMS ? { terms: s.terms } : {}) },
-      ...(invertible ? { interactive: { invertible } } : {}),
+      ...(invertible ? { session: { invertible } } : {}),
       ...viewJson(s, ordinary("classical")),
     });
   };
@@ -2890,7 +2890,9 @@ export function createProver(say: (text: string) => void = () => undefined) {
       let reached: Reached = back.kind === "state" ? back.reached : back.from;
       if (back.kind === "run" && back.steps > 0) {
         // Its steps are taken again undrawn: the drawings are kept already.
-        const bounded = { ...JSON.parse(settings), cut: { steps: back.steps, drawn_bytes: 0 } };
+        const page = JSON.parse(settings);
+        const linear = { ...page.linear, cut: { steps: back.steps, drawn_bytes: 0 } };
+        const bounded = { ...page, linear };
         const result = await attempt(() =>
           api.eliminate(
             on,
@@ -3547,7 +3549,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
             session.mode,
             JSON.stringify({
               limits: { work: 1 },
-              search: { classical_work: 1, ...(engine ? { engine } : {}) },
+              linear: { search: { classical_work: 1, ...(engine ? { engine } : {}) } },
             }),
           ),
         );

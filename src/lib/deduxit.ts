@@ -34,7 +34,7 @@ export const MODES: readonly Mode[] = [
   "intuitionistic-affine",
 ];
 
-/** A math font deduxit lays its drawings out in, by the name `styles.svg.font` takes. */
+/** A math font deduxit lays its drawings out in, by the name `export.svg.font` takes. */
 export type MathFont = "euler" | "stix-two" | "garamond" | "asana" | "new-computer-modern";
 
 /**

@@ -150,8 +150,8 @@ const drawSettings = (
 ) =>
   JSON.stringify({
     limits: { work },
-    ...(cutSteps ? { cut: { steps: cutSteps } } : {}),
-    styles: { svg: { font_size: 30, essential, net, net_look: lookJson(look), font } },
+    ...(cutSteps ? { linear: { cut: { steps: cutSteps } } } : {}),
+    export: { svg: { font_size: 30, essential, net, net_look: lookJson(look), font } },
     ...(twoSided ? { view: { classical: "two" } } : {}),
   });
 
@@ -185,7 +185,7 @@ export function elimOn(prover: Prover, ui: Ui): On {
 const ordinaryDrawSettings = (settings: Settings) =>
   JSON.stringify({
     limits: { work: settings.budget },
-    styles: { svg: { font_size: 30, font: settings.stageFont } },
+    export: { svg: { font_size: 30, font: settings.stageFont } },
     ...viewJson(settings, { suite: "ordinary", method: "sequent", logic: "classical" }),
   });
 

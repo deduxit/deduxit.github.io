@@ -124,7 +124,7 @@ function Decided(props: { prover: Prover; openCounter: () => void }) {
           decided,
           JSON.stringify({
             limits: { work: props.prover.settings().budget },
-            styles: {
+            export: {
               svg: decided.verdict === "valid" ? { font_size: 30, font: font() } : { font: font() },
             },
           }),

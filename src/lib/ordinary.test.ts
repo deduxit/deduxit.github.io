@@ -123,7 +123,7 @@ describe("the ordinary suite", () => {
   });
 
   it("with the invertible rules on, undoes the visitor's choice with the steps after it", () => {
-    const on = JSON.stringify({ interactive: { invertible: true } });
+    const on = JSON.stringify({ session: { invertible: true } });
     // ∨R₁ is the visitor's choice in LJ; →R and the axiom follow by themselves.
     const started: Played = JSON.parse(
       deduxit.start("ordinary", "|- (a -> a) \\/ b", "intuitionistic", on),

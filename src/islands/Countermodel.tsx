@@ -41,7 +41,7 @@ export function ModelFigure(props: { outcome: OrdinaryOutcome; prover: Prover; u
       props.prover.api.ordinary
         .modelDrawing(
           outcome,
-          JSON.stringify({ styles: { svg: { font: props.prover.settings().stageFont } } }),
+          JSON.stringify({ export: { svg: { font: props.prover.settings().stageFont } } }),
         )
         .catch(() => null),
   );
