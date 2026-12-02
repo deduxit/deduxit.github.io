@@ -29,11 +29,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1796177592,
-        "narHash": "sha256-LOMvQz1Q9YIZRcTn7ElKt0b7et2nSABqmIiS4MqMm7w=",
+        "lastModified": 1796217291,
+        "narHash": "sha256-rrsSJmXlXO/YXU+hOflptdpycODWuIhmfKcJEdZ48cY=",
         "owner": "deduxit",
         "repo": "deduxit",
-        "rev": "c13ffe401d57b025a9c763a4e5a563bc4d33b4cb",
+        "rev": "04058e8869636a08a23129e912f6db16a12310d4",
         "type": "github"
       },
       "original": {
