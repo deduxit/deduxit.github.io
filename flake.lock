@@ -29,11 +29,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1795761922,
-        "narHash": "sha256-KlaDuZGCTx7IpbpnJpl9LK5tJ0+oASrns1oYAgalGoE=",
+        "lastModified": 1796177592,
+        "narHash": "sha256-LOMvQz1Q9YIZRcTn7ElKt0b7et2nSABqmIiS4MqMm7w=",
         "owner": "deduxit",
         "repo": "deduxit",
-        "rev": "f59ca48049b697073b1c091dd90b51be26318363",
+        "rev": "c13ffe401d57b025a9c763a4e5a563bc4d33b4cb",
         "type": "github"
       },
       "original": {
@@ -171,11 +171,11 @@
         "yalla": "yalla"
       },
       "locked": {
-        "lastModified": 1795646880,
-        "narHash": "sha256-0UZeQatKAn7HigVFjry35VRMmV4AQucTTuZII23s7d8=",
+        "lastModified": 1795872152,
+        "narHash": "sha256-73S7rnK6xzULIaaa1xtZqBNTEEzoBNecCsJZwd/sMoA=",
         "owner": "deduxit",
         "repo": "rocq-deduxit",
-        "rev": "20b1a20fd563bc4ae82200fc52529a3d8ebeda86",
+        "rev": "27d5191acf89aafb79ff71a6acf2b759e6600ee8",
         "type": "github"
       },
       "original": {
