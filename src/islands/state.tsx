@@ -957,7 +957,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
       p.banner = null;
       p.searched = null;
       if (goal !== undefined) p.active = paths(played.session).get(goal) ?? null;
-      if (played.view.complete) p.verdict = null;
+      if (played.view.finished) p.verdict = null;
     });
   };
 
@@ -1453,7 +1453,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
       );
       if (engine && !all) update(p.id, (q) => (q.searched = closedBy([engine], goal, false)));
       say(
-        `Goal ${goal + 1} closed${engine ? ` by the ${engineName(engine)}` : ""}${closed.view.complete ? ": the proof is finished" : ""}.`,
+        `Goal ${goal + 1} closed${engine ? ` by the ${engineName(engine)}` : ""}${closed.view.finished ? ": the proof is finished" : ""}.`,
       );
       save();
       return engine ?? true;
@@ -1969,7 +1969,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
       actions.setSettings({ invertible: on });
       if (!on) return;
       for (const p of store.proofs) {
-        if (!p.session || p.view?.complete || !invertibleOn(p.id)) continue;
+        if (!p.session || p.view?.finished || !invertibleOn(p.id)) continue;
         const o = ordinaryOf(p);
         if (o) {
           const done = await attempt(() => api.ordinary.invertAll(o.session, ordinaryJson()));
@@ -2812,7 +2812,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
     /** Starts eliminating the finished proof's cuts on a view, `settings` the stage's drawing's. */
     eliminate: guard(async (on: On, settings: string) => {
       const p = current();
-      if (!p?.session || !p.view?.complete) return;
+      if (!p?.session || !p.view?.finished) return;
       const result = await attempt(() => api.cuts(on, p.session as SessionDoc, "", settings));
       update(p.id, (q) => {
         q.elim[on] = result.ok
@@ -2948,7 +2948,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
         // Undo on the active goal's branch; on a finished proof, its last step. With the
         // invertible rules on, it goes past the steps they took to the visitor's last choice; a
         // search's graft is the visitor's choice whatever rule its derivation starts with.
-        const goal = p.view?.complete ? undefined : activeGoal(p);
+        const goal = p.view?.finished ? undefined : activeGoal(p);
         let invertible: Set<number> | undefined;
         if (invertibleOn(p.id)) {
           invertible = new Set(p.view?.invertible ?? []);
@@ -3000,7 +3000,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
       const invertible = invertibleOn(p.id) ? new Set(p.view?.invertible ?? []) : undefined;
       const retracted = retract(
         p.session as SessionDoc,
-        p.view?.complete ? undefined : activeGoal(p),
+        p.view?.finished ? undefined : activeGoal(p),
         invertible,
         p.view?.cuts,
         p.view,
@@ -3292,7 +3292,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
       const made = (x: Proof) => x.origin?.from === id && pathKey(x.origin.path) === path;
       const found: { id: string; tab: string }[] = [];
       const candidates = store.proofs
-        .filter((x) => x.id !== id && x.view?.complete === true && x.session)
+        .filter((x) => x.id !== id && x.view?.finished === true && x.session)
         .filter((x) => sameCalculus(x.calculus, calculus))
         .sort((a, b) => Number(made(b)) - Number(made(a)));
       // In an ordered calculus a sequent in another order is another sequent.
@@ -3370,7 +3370,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
       });
       show(p.id, reached.played, reached.played.view.goals[0]?.goal);
       say(
-        `Goal ${goal + 1} closed by the proof of ${tab}${reached.played.view.complete ? ": the proof is finished" : ""}.`,
+        `Goal ${goal + 1} closed by the proof of ${tab}${reached.played.view.finished ? ": the proof is finished" : ""}.`,
       );
       save();
     }),
@@ -3419,7 +3419,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
         show(p.id, closed, closed.view.goals[0]?.goal);
         if (engine) update(p.id, (q) => (q.searched = closedBy([engine], goal, false)));
         say(
-          `Goal ${goal + 1} closed${engine ? ` by the ${engineName(engine)}` : ""}${closed.view.complete ? ": the proof is finished" : ""}.`,
+          `Goal ${goal + 1} closed${engine ? ` by the ${engineName(engine)}` : ""}${closed.view.finished ? ": the proof is finished" : ""}.`,
         );
         save();
         return;

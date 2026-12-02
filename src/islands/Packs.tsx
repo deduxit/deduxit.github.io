@@ -101,7 +101,7 @@ function finished(proof: Proof | undefined): boolean {
     const found = proof.modal?.outcome?.verdict === "not_valid" && !!proof.modal?.model;
     return found || (!!e && !e.frame && !e.holds && e.failing !== undefined);
   }
-  return proof.view?.complete === true;
+  return proof.view?.finished === true;
 }
 
 /** A tab's problem for a pack: its sequent in its calculus, where a pack takes it. */

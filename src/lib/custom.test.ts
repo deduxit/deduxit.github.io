@@ -24,7 +24,7 @@ describe("the built-in calculi", () => {
     for (const name of BUILT_IN) {
       const goal = EXAMPLES[name];
       expect(goal, name).toBeDefined();
-      const played = JSON.parse(deduxit.rules_start(name, goal ?? "", "", "")) as CustomPlayed;
+      const played = JSON.parse(deduxit.start("rules", goal ?? "", name, "")) as CustomPlayed;
       expect(played.view.calculus.name.toLowerCase()).toBe(name.toLowerCase());
       expect(played.view.goals).toHaveLength(1);
       expect(isCustom(played.session)).toBe(true);
@@ -37,7 +37,7 @@ describe("the built-in calculi", () => {
   });
 
   it("names a step by its rule and the members it acts on, each text offered once", () => {
-    const played = JSON.parse(deduxit.rules_start("LJ", "a ∧ a ⊢ a", "", "")) as CustomPlayed;
+    const played = JSON.parse(deduxit.start("rules", "a ∧ a ⊢ a", "LJ", "")) as CustomPlayed;
     const goal = played.view.goals[0];
     expect(goal).toBeDefined();
     if (!goal) return;
@@ -64,7 +64,7 @@ describe("the helpers", () => {
   });
 
   it("keep a custom proof's file, assumptions and session on the shelf", () => {
-    const played = JSON.parse(deduxit.rules_start("LJ", "a ⊢ a", "", "")) as CustomPlayed;
+    const played = JSON.parse(deduxit.start("rules", "a ⊢ a", "LJ", "")) as CustomPlayed;
     const stored = {
       id: "p1",
       input: "a ⊢ a",

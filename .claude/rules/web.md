@@ -43,6 +43,13 @@ the page reads.
   never show `message` raw where a wording exists.
 - **A replay is one request** (`replay`, `play` in the worker, over `src/lib/steps.ts`), so
   one `terminate()` stops it.
+- **The session calls take the suite first** (deduxit 0.9.0): `start`, `view`, `candidates`,
+  `apply`, `undo`, `close` and `hint` are one set for every suite that proves step by step,
+  `ordinary`, `linear` or `rules` their first argument (`about`'s `session` says which); a
+  rule file's statement is its goal, or `{"goal", "assumptions"}` with hypotheses, the calculus
+  the parameter; a place of `candidates` is the suite's JSON (`{"position"}`, `{"side",
+  "position"}`, `""`). A view says `finished` in every suite. `src/lib/api.ts` is where they
+  are called; the replay's `Prover` (`src/lib/deduxit.ts`) passes `linear`.
 
 ## The suites (`src/lib/suites.ts`, `src/lib/ordinary.ts`)
 
@@ -68,7 +75,7 @@ the page reads.
   document** (`retract`): it depends on deduxit's layout of an ordinary session at wire level 8,
   each history entry the goal a step expanded and a step's inferences that goal's subtree,
   appended as one block after it. The page shows or stores a retracted document only after
-  `ordinary_view` (deduxit's reader, which replays every inference and the history's order)
+  `view` (`ordinary`) (deduxit's reader, which replays every inference and the history's order)
   accepted it; a refusal leaves the session as it was and says so. A change of that layout in
   deduxit must change `retract`, and `ordinary.test.ts`'s property against the real module
   (the reader accepts every retraction, which equals deduxit's undo for the last step) is
@@ -99,7 +106,7 @@ the page reads.
   image's linear outcome nested whole. Its engine and refutation are the image's: `engineOf`
   unwraps `search.image`, and the status reads the engine there (a linear outcome keeps its own
   at the top). `reason` and `verdict` stay at the top.
-- **A "not valid" goal shows its countermodel**: deduxit's `ordinary_close` and `ordinary_hint`
+- **A "not valid" goal shows its countermodel**: deduxit's `close` (`ordinary`) and `hint` (`ordinary`)
   give the outcome the SAT solver's Kripke model (`countermodel`, `countermodelOf`), which
   `ModelFigure` in `Stage.tsx` draws under the note by `ordinary_model_drawing` in the stage's
   font, as a picture (`role="img"`, deduxit's `<title>` and `<desc>`), with one sentence under it
@@ -162,7 +169,7 @@ the page reads.
   (the last step: the session keeps no branches apart), and the finished derivation's check,
   "Valid in the calculus given". The session holds the rule file, so the link (`u=rules`,
   `m=` the name, `d=` the session) and the shelf (`StoredProof.custom`) keep the calculus with
-  the proof; reading either back runs `rules_view`, which checks every step again. A link
+  the proof; reading either back runs `view` (`rules`), which checks every step again. A link
   without a session restores a built-in calculus's goal, not a file of one's own.
 - **Natural deduction is the ordinary suite's second method** (`Method` `"natural"`,
   `src/lib/natural.ts`, `src/islands/Natural.tsx`): the "Natural" toggle of ordinary logic's
@@ -178,7 +185,7 @@ the page reads.
   (`u=ordinary&m=LOGIC`), so a link of such a proof opens its sequent in the sequent calculus,
   and the shelf keeps the ordinary session with the method, the natural deduction proof begun
   afresh.
-  Steps go backwards (`rules_apply`, deduxit's list as in a calculus of one's own) or forwards
+  Steps go backwards (`apply` (`rules`), deduxit's list as in a calculus of one's own) or forwards
   (`rules_derive`, a rule and lines cited by number), one direction shown at a time; a goal
   equal to a line in force closes by it (`rules_cite`). **One numbering**: the session numbers
   lines in the order its steps made them and the Fitch drawing top to bottom, so the view shows
@@ -187,17 +194,17 @@ the page reads.
   drawings come from one session (`rules_draw` with `view.layout`), and Save as writes the
   drawing shown (`rules_export`).
   **The goal's `?`** (`GoalSteps`' menu, the `nd-menu` group "This goal") holds what the other
-  calculi's goal menu holds: "Close goal" (`rules_close`: deduxit's search proves the goal from
+  calculi's goal menu holds: "Close goal" (`close` (`rules`): deduxit's search proves the goal from
   the lines in force in LJ, LK or LM and takes the proof rewritten into the rule set step by
   step, each checked; `Work.closes` records the step counts around it, so Undo takes a close
-  back whole), "Hint" (`rules_hint`, its step in words, `hintWords`, with "Take it", which applies
-  it: `rules_apply` with its `given`, or `rules_assume` where the goal is a line in force), and,
+  back whole), "Hint" (`hint` (`rules`), its step in words, `hintWords`, with "Take it", which applies
+  it: `apply` (`rules`) with its `given`, or `rules_assume` where the goal is a line in force), and,
   where the goal has no proof, "Go back" (undoes steps nearest first until the goal reopened has
-  a proof by `rules_hint`'s verdict). A note at the goal (`.goal-note`) says what the search
-  found (`ordinaryVerdict` of the ordinary outcome). **The marking** asks `rules_hint` of each
+  a proof by `hint` (`rules`)'s verdict). A note at the goal (`.goal-note`) says what the search
+  found (`ordinaryVerdict` of the ordinary outcome). **The marking** asks `hint` (`rules`) of each
   open goal within `MARK_BUDGET`, once per its calculus, lines and formula (`marks`, a module
   store), and writes "no proof" on the goal and its button where the verdict is `not_valid`.
-  **The steps list takes `rules_candidates`**: the legal steps as before, then every rule that
+  **The steps list takes `candidates` (`rules`)**: the legal steps as before, then every rule that
   does not apply as a greyed button (`aria-disabled`) whose press shows deduxit's reason (a
   `role=note` line), as the rule popover of the other calculi greys its rules.
 - **Modal logic** (deduxit's `modal_…` calls, `src/lib/modal.ts`, `src/islands/Modal.tsx`) is
@@ -876,7 +883,7 @@ board and the guide disagree, the guide holds.
   its rest behind a "more" button (the saturation refutation's); the keyword is a `span.kw`,
   no longer a button. Tests read the line (`toContainText` on `.goal-note`), not `data-tip`.
 - **The rule popover holds one button per rule of the formula's connective** (`RulePopover`
-  in `Goal.tsx`): deduxit's `candidates` (`ordinary_candidates`) lists them in one call, each
+  in `Goal.tsx`): deduxit's `candidates` (with `ordinary`) lists them in one call, each
   with whether its step is legal on the goal as it stands (`rules` in the state); a refused
   one is greyed (`aria-disabled`, still focusable) and its reason is the refusal's wording
   (`refusal`, `ordinaryRefusal`, `witnessFault` for a witness's `details.fault`) of the error
@@ -958,7 +965,7 @@ board and the guide disagree, the guide holds.
   deduxit's view of the step's goal: `principals` of `steps.ts` replays the steps from the
   sequent in the worker (one request, the request `principals`) and reads each goal just before
   its step; an ordinary session's `principalTexts` opens each step's goal again (`reopen`) and
-  reads `ordinary_view`. Until the answer for the session shown comes (an answer is kept with
+  reads `view` (`ordinary`). Until the answer for the session shown comes (an answer is kept with
   the session it is for), or where it has none, a step is its rule alone. With quantifiers the
   replay letters eigenvariables in its own order (it leaves the searches' grafts out), so
   `principals` writes each by the path of the step that made it (`byPaths`) and the page letters
@@ -996,7 +1003,7 @@ board and the guide disagree, the guide holds.
   `json()` adds `interactive.invertible` while it is on, so `start` and `apply` apply them.
   Turning it on applies them at once to every open goal of every proof (`setInvertible`,
   deduxit's `invert_all`). An ordinary tab follows it too (LK's and LJ's invertible rules,
-  deduxit's set): `ordinaryStepping(id)` adds the key to `ordinary_start` and `ordinary_apply`
+  deduxit's set): `ordinaryStepping(id)` adds the key to `start` (`ordinary`) and `apply` (`ordinary`)
   alone, `ordinary_invert_all` runs when it is turned on (and empties `later`, whose sessions
   lack those steps), and undo passes the view's `invertible` to `retract` of `ordinary.ts`
   less the goals a search grafted (the visitor's choice whatever rule the graft starts with). Its tip (`INVERTIBLE_TIP`) says what an invertible rule is and why
@@ -1212,8 +1219,8 @@ board and the guide disagree, the guide holds.
   valid problem in the weakest logic that proves it and a not-valid one in the strongest logic
   where it fails, so the store teaches where each logic stops; `logic`, `verdict` (`valid`,
   `not_valid`), `level`, `categories` (the connectives, and the weakest logic that proves it).
-  `src/content/ordinary/problems.test.ts` holds every verdict to `ordinary_start` and
-  `ordinary_close` within a hundredth of the page's budget and the categories to the sequent
+  `src/content/ordinary/problems.test.ts` holds every verdict to `start` (`ordinary`) and
+  `close` (`ordinary`) within a hundredth of the page's budget and the categories to the sequent
   and to deduxit; the flake's `ordinary-problems` check (`modules/_checks/ordinary_problems.py`)
   holds the verdicts to `deduxit prove --logic` and every worked session beside a problem
   (`<id>.sequent.json`, `<id>.natural.json`, `<id>.tableau.json`) to `deduxit interact
@@ -1344,7 +1351,7 @@ board and the guide disagree, the guide holds.
   rule (`text.engine` after the rule label, from `Proof.engines`, a goal's path to the
   engine, kept in the shelf), and the step list name it; the hover gives the source.
 - **A first-order ordinary goal is closed by the search** as a propositional one is: deduxit's
-  `ordinary_close` proves it and grafts the derivation, checked, or refutes it with a finite
+  `close` (`ordinary`) proves it and grafts the derivation, checked, or refutes it with a finite
   structure or a Kripke model with growing domains, its eigenvariables constants there.
   `closeOrdinary` takes a goal as closed only where the view no longer lists it: a goal deduxit
   finds valid without a derivation of the goal alone (a clausal proof, or `=` without its

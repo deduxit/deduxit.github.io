@@ -42,7 +42,13 @@ import type {
 } from "./custom";
 import type { Forcing } from "./kripke";
 import type { Evaluated } from "./structure";
-import type { Inhabitants, Inhabitation, Reduction } from "./lambda";
+import {
+  deduxitCalculus,
+  type Inhabitants,
+  type Inhabitation,
+  type LambdaCalculus,
+  type Reduction,
+} from "./lambda";
 import type { TableauReview } from "./written";
 import type { Evaluation, ModalOutcome } from "./modal";
 import type { OrdinaryOutcome, OrdinarySession, OrdinaryStep, OrdinaryView } from "./ordinary";
@@ -61,6 +67,8 @@ export interface About {
   readonly suites: readonly {
     readonly suite: string;
     readonly name: string;
+    /** Whether the session calls (`start`, `view`, `apply`, …) take its name. */
+    readonly session: boolean;
     readonly calls: string;
     readonly parameters: readonly {
       readonly name: string;
@@ -74,7 +82,7 @@ export interface About {
   }[];
 }
 
-/** An ordinary session with its view, as `ordinary_start`, `ordinary_apply` and `ordinary_undo` answer. */
+/** An ordinary session with its view, as `start`, `apply` and `undo` answer with `ordinary`. */
 export interface OrdinaryPlayed {
   readonly session: OrdinarySession;
   readonly view: OrdinaryView;
@@ -104,15 +112,23 @@ export function createApi(changed: (pending: number) => void) {
     readAs: (input: string, mode: Mode, settings: string) =>
       json<ReadResult>("read_as", input, mode, settings),
     start: (sequent: SequentDoc, mode: Mode, settings: string) =>
-      json<Inverted>("start", JSON.stringify(sequent), mode, settings),
+      json<Inverted>("start", "linear", JSON.stringify(sequent), mode, settings),
     view: (session: SessionDoc, settings: string) =>
-      json<Played["view"]>("view", doc(session), settings),
+      json<Played["view"]>("view", "linear", doc(session), settings),
     /** Every rule of a formula with whether its step is legal on the goal as it stands. */
     candidates: (session: SessionDoc, goal: number, position: number, settings: string) =>
-      json<Judged[]>("candidates", doc(session), goal, position, settings),
+      json<Judged[]>(
+        "candidates",
+        "linear",
+        doc(session),
+        goal,
+        JSON.stringify({ position }),
+        settings,
+      ),
     apply: (session: SessionDoc, goal: number, step: StepForm, settings: string) =>
       json<Inverted & { opened: number[] }>(
         "apply",
+        "linear",
         doc(session),
         goal,
         JSON.stringify(step),
@@ -148,13 +164,13 @@ export function createApi(changed: (pending: number) => void) {
     eliminate: (on: "tree" | "net", session: SessionDoc, of: string, settings: string) =>
       json<Ran>(on === "tree" ? "eliminate" : "net_eliminate", doc(session), of, settings),
     close: (session: SessionDoc, goal: number, settings: string) =>
-      json<Closed>("close", doc(session), goal, settings),
+      json<Closed>("close", "linear", doc(session), goal, settings),
     invertAll: (session: SessionDoc, settings: string) =>
       json<Inverted>("invert_all", doc(session), settings),
     closeAll: (session: SessionDoc, settings: string) =>
       json<ClosedAll>("close_all", doc(session), settings),
     hint: (session: SessionDoc, goal: number, settings: string) =>
-      json<Hint>("hint", doc(session), goal, settings),
+      json<Hint>("hint", "linear", doc(session), goal, settings),
     proof: (session: SessionDoc, settings: string) =>
       json<unknown>("proof", doc(session), settings),
     /** A finished proof's λ-term by its suite's call (`Suite.term`), or why it has none. */
@@ -180,9 +196,9 @@ export function createApi(changed: (pending: number) => void) {
     /** The ordinary suite's calls (`ordinary_…`): sessions of LK and LJ. */
     ordinary: {
       start: (sequent: string, logic: string, settings: string) =>
-        json<OrdinaryPlayed>("ordinary_start", sequent, logic, settings),
+        json<OrdinaryPlayed>("start", "ordinary", sequent, logic, settings),
       view: (session: OrdinarySession, settings: string) =>
-        json<OrdinaryView>("ordinary_view", JSON.stringify(session), settings),
+        json<OrdinaryView>("view", "ordinary", JSON.stringify(session), settings),
       /** Every rule of the logic on a formula, with whether its step is legal on the goal. */
       candidates: (
         session: OrdinarySession,
@@ -192,16 +208,17 @@ export function createApi(changed: (pending: number) => void) {
         settings: string,
       ) =>
         json<Judged[]>(
-          "ordinary_candidates",
+          "candidates",
+          "ordinary",
           JSON.stringify(session),
           goal,
-          side,
-          position,
+          JSON.stringify({ side, position }),
           settings,
         ),
       apply: (session: OrdinarySession, goal: number, step: OrdinaryStep, settings: string) =>
         json<OrdinaryPlayed & { opened: number[] }>(
-          "ordinary_apply",
+          "apply",
+          "ordinary",
           JSON.stringify(session),
           goal,
           JSON.stringify(step),
@@ -216,20 +233,23 @@ export function createApi(changed: (pending: number) => void) {
         ),
       undo: (session: OrdinarySession, settings: string) =>
         json<OrdinaryPlayed & { reopened: number | null }>(
-          "ordinary_undo",
+          "undo",
+          "ordinary",
           JSON.stringify(session),
           settings,
         ),
       close: (session: OrdinarySession, goal: number, settings: string) =>
         json<OrdinaryPlayed & { outcome: OrdinaryOutcome; refused: Failure | null }>(
-          "ordinary_close",
+          "close",
+          "ordinary",
           JSON.stringify(session),
           goal,
           settings,
         ),
       hint: (session: OrdinarySession, goal: number, settings: string) =>
         json<{ outcome: OrdinaryOutcome; steps: OrdinaryStep[] }>(
-          "ordinary_hint",
+          "hint",
+          "ordinary",
           JSON.stringify(session),
           goal,
           settings,
@@ -315,22 +335,32 @@ export function createApi(changed: (pending: number) => void) {
       /** A rule file (its text, or a built-in name) checked and described. */
       read: (calculus: string, settings: string) =>
         json<Described>("rules_read", calculus, settings),
+      /** A derivation of `goal` from the hypotheses `assumptions`, a JSON array or "". */
       start: (calculus: string, goal: string, assumptions: string, settings: string) =>
-        json<CustomPlayed>("rules_start", calculus, goal, assumptions, settings),
+        json<CustomPlayed>(
+          "start",
+          "rules",
+          assumptions.trim() === ""
+            ? goal
+            : JSON.stringify({ goal, assumptions: JSON.parse(assumptions) as string[] }),
+          calculus,
+          settings,
+        ),
       view: (session: CustomSession, settings: string) =>
-        json<CustomView>("rules_view", JSON.stringify(session), settings),
+        json<CustomView>("view", "rules", JSON.stringify(session), settings),
       rules: (session: CustomSession, goal: number, settings: string) =>
         json<CustomOffered[]>("rules_rules", JSON.stringify(session), goal, settings),
       /** Every rule with whether its step is legal on the goal, and why not where it is not. */
       candidates: (session: CustomSession, goal: number, settings: string) =>
-        json<CustomJudged[]>("rules_candidates", JSON.stringify(session), goal, settings),
+        json<CustomJudged[]>("candidates", "rules", JSON.stringify(session), goal, "", settings),
       /**
        * In a natural deduction calculus deduxit ships: the search decides the goal from the lines
        * in force and takes the proof it finds step by step, each step checked.
        */
       close: (session: CustomSession, goal: number, settings: string) =>
         json<CustomPlayed & CustomSearched & { refused: Failure | null }>(
-          "rules_close",
+          "close",
+          "rules",
           JSON.stringify(session),
           goal,
           settings,
@@ -338,14 +368,16 @@ export function createApi(changed: (pending: number) => void) {
       /** The search's hint on a natural deduction goal: the proof's first step, if it found one. */
       hint: (session: CustomSession, goal: number, settings: string) =>
         json<CustomSearched & { steps: CustomHinted[] }>(
-          "rules_hint",
+          "hint",
+          "rules",
           JSON.stringify(session),
           goal,
           settings,
         ),
       apply: (session: CustomSession, goal: number, step: CustomStep, settings: string) =>
         json<CustomPlayed & { opened: number[] }>(
-          "rules_apply",
+          "apply",
+          "rules",
           JSON.stringify(session),
           goal,
           JSON.stringify(step),
@@ -367,7 +399,8 @@ export function createApi(changed: (pending: number) => void) {
         json<CustomPlayed>("rules_assume", JSON.stringify(session), goal, settings),
       undo: (session: CustomSession, settings: string) =>
         json<CustomPlayed & { reopened: number | null; removed: number | null }>(
-          "rules_undo",
+          "undo",
+          "rules",
           JSON.stringify(session),
           settings,
         ),
@@ -406,8 +439,8 @@ export function createApi(changed: (pending: number) => void) {
      */
     lambda: {
       /** A term typed as `--lambda-types` prints terms, as a statement in `calculus`. */
-      read: (text: string, calculus: string, settings: string) =>
-        client.call<string>("lambda_read", text, calculus, settings),
+      read: (text: string, calculus: LambdaCalculus, settings: string) =>
+        client.call<string>("lambda_read", text, deduxitCalculus(calculus), settings),
       /** The term checked: the type of every subterm and its judgement. */
       check: (term: string, settings: string) =>
         client.call<string>("lambda_check", term, settings),
@@ -441,7 +474,13 @@ export function createApi(changed: (pending: number) => void) {
      */
     workspace: {
       statement: (suite: string, text: string, parameter: string, settings: string) =>
-        client.call<string>("workspace_statement", suite, text, parameter, settings),
+        client.call<string>(
+          "workspace_statement",
+          suite,
+          text,
+          suite === "lambda" ? deduxitCalculus(parameter as LambdaCalculus) : parameter,
+          settings,
+        ),
       open: (doc: string, settings: string) => client.call<string>("workspace_open", doc, settings),
       edit: (doc: string, action: WorkspaceAction, work: string, settings: string) =>
         json<{ workspace: string; made: (number | number[] | null)[] }>(

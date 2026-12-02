@@ -23,13 +23,13 @@ const S = "";
 
 function started(text: string, mode = "classical"): Played {
   const read = JSON.parse(deduxit.read(text, S));
-  return JSON.parse(deduxit.start(JSON.stringify(read.sequent), mode, S));
+  return JSON.parse(deduxit.start("linear", JSON.stringify(read.sequent), mode, S));
 }
 
 function step(played: Played, goal: number, position: number, rule: string, left?: number[]) {
   const form = left ? { position, rule, left } : { position, rule };
   return JSON.parse(
-    deduxit.apply(JSON.stringify(played.session), goal, JSON.stringify(form), S),
+    deduxit.apply("linear", JSON.stringify(played.session), goal, JSON.stringify(form), S),
   ) as Played & { opened: number[] };
 }
 
@@ -41,7 +41,7 @@ describe("the step tree", () => {
     p = step(p, 0, 0, "⅋");
     const split = step(p, 1, 2, "⊗", [1]);
     const closed = JSON.parse(
-      deduxit.close(JSON.stringify(split.session), split.opened[1] ?? 0, S),
+      deduxit.close("linear", JSON.stringify(split.session), split.opened[1] ?? 0, S),
     );
     const doc: SessionDoc = closed.session;
     same(replay(deduxit, doc, actions(doc), S).session, doc);
@@ -52,7 +52,7 @@ describe("the step tree", () => {
     p = step(p, 0, 0, "⅋");
     const split = step(p, 1, 2, "⊗", [1]);
     const closed = JSON.parse(
-      deduxit.close(JSON.stringify(split.session), split.opened[1] ?? 0, S),
+      deduxit.close("linear", JSON.stringify(split.session), split.opened[1] ?? 0, S),
     );
     const doc: SessionDoc = closed.session;
     const text = (o: {
@@ -95,14 +95,14 @@ describe("the step tree", () => {
     const on = JSON.stringify({ interactive: { invertible: true } });
     const begin = (text: string): Played => {
       const read = JSON.parse(deduxit.read(text, S));
-      return JSON.parse(deduxit.start(JSON.stringify(read.sequent), "classical", on));
+      return JSON.parse(deduxit.start("linear", JSON.stringify(read.sequent), "classical", on));
     };
     // The visitor's ⊗ at the root; the axiom on its left premise and the ⅋ on its right
     // one followed it by themselves.
     const start = begin("|- A * (B par C), ~A, ~B, ~C");
     const form = JSON.stringify({ position: 0, rule: "⊗", left: [1] });
     const split = JSON.parse(
-      deduxit.apply(JSON.stringify(start.session), 0, form, on),
+      deduxit.apply("linear", JSON.stringify(start.session), 0, form, on),
     ) as Played & {
       opened: number[];
     };
@@ -132,7 +132,7 @@ describe("the step tree", () => {
 
   it("sets the search's inferences apart from the student's", () => {
     const p = step(started("!A |- A * A"), 0, 0, "?c");
-    const closed = JSON.parse(deduxit.close(JSON.stringify(p.session), 1, S));
+    const closed = JSON.parse(deduxit.close("linear", JSON.stringify(p.session), 1, S));
     const made = searchMade(closed.session);
     expect(made.has(0)).toBe(false);
     expect(made.has(1)).toBe(true);
@@ -221,9 +221,9 @@ describe("the step tree", () => {
     let p = started("A * (B + C) |- ((A * B) + (A * C)) & (D -o D)");
     const and = step(p, 0, 1, "&");
     const [left, right] = and.opened as [number, number];
-    const tried = JSON.parse(deduxit.close(JSON.stringify(and.session), left, small));
+    const tried = JSON.parse(deduxit.close("linear", JSON.stringify(and.session), left, small));
     expect(tried.outcome.verdict).toBe("unknown");
-    const closed = JSON.parse(deduxit.close(JSON.stringify(and.session), left, large));
+    const closed = JSON.parse(deduxit.close("linear", JSON.stringify(and.session), left, large));
     expect(closed.outcome.verdict).toBe("proved");
     p = { session: closed.session, view: closed.view };
     const par = step(
@@ -244,7 +244,7 @@ describe("the step tree", () => {
       ["A, A -o B, B -o C |- C", "intuitionistic", "B", [0, 1], "B"],
     ] as const) {
       // Typed, as the page starts a tab: a classical session keeps how it was written.
-      const p = JSON.parse(deduxit.start(text, mode, S)) as Played;
+      const p = JSON.parse(deduxit.start("linear", text, mode, S)) as Played;
       const tree = (doc: SessionDoc) => JSON.stringify([doc.sequent, doc.inferences, doc.history]);
       const cut = JSON.parse(
         deduxit.cut(JSON.stringify(p.session), 0, formula, JSON.stringify(left), S),
@@ -255,7 +255,9 @@ describe("the step tree", () => {
       expect(tree(replay(deduxit, cut.session, all, S).session)).toBe(tree(cut.session));
       // The second premise closed by the search, then taken back: the cut stays.
       const second = cut.opened[1] ?? -1;
-      const used = JSON.parse(deduxit.close(JSON.stringify(cut.session), second, S)) as Played;
+      const used = JSON.parse(
+        deduxit.close("linear", JSON.stringify(cut.session), second, S),
+      ) as Played;
       const back = retract(used.session, undefined, undefined, used.view.cuts);
       expect(back?.kept).toEqual([all[0]]);
       const after = replay(deduxit, used.session, back?.kept ?? [], S);
@@ -266,7 +268,7 @@ describe("the step tree", () => {
 
   it("keeps a cut on another branch through an undo of an earlier cut, and redoes it", () => {
     // ⊢ ~A, ~B, A ⊗ B split into ⊢ ~A, A and ⊢ ~B, B; each cut, the first one's first.
-    const p = JSON.parse(deduxit.start("A, B |- A * B", "classical", S)) as Played;
+    const p = JSON.parse(deduxit.start("linear", "A, B |- A * B", "classical", S)) as Played;
     const split = step(p, 0, 2, "⊗", [0]);
     const [first, second] = split.opened as [number, number];
     const cutOn = (played: Played, goal: number, formula: string) =>
@@ -295,14 +297,16 @@ describe("the step tree", () => {
     };
     const apply = (played: Played, goal: number, form: object) =>
       JSON.parse(
-        deduxit.apply(JSON.stringify(played.session), goal, JSON.stringify(form), S),
+        deduxit.apply("linear", JSON.stringify(played.session), goal, JSON.stringify(form), S),
       ) as Played & { opened: number[] };
     const shown = (played: Played) =>
       played.view.goals.flatMap((g) => g.formulas.map((f) => f.reading ?? f.text));
 
     it("maps the eigenvariables' letters through an undo on another branch", () => {
       const text = "forall x. p(x), forall x. q(x) |- (forall y. p(y)) * (forall y. q(y))";
-      let p = JSON.parse(deduxit.start(text, "intuitionistic", S)) as Played & { opened: number[] };
+      let p = JSON.parse(deduxit.start("linear", text, "intuitionistic", S)) as Played & {
+        opened: number[];
+      };
       const left = at(p, 0, "∀x. p(x)");
       p = apply(p, 0, { position: at(p, 0, "(∀y. p(y)) ⊗ (∀y. q(y))"), rule: "⊗R", left: [left] });
       const [first, second] = p.opened as [number, number];
@@ -324,7 +328,7 @@ describe("the step tree", () => {
 
     it("refuses a step whose witness was changed between save and replay", () => {
       const text = "p(c) |- exists y. (p(y) * (q(d) -o q(d)))";
-      const p = JSON.parse(deduxit.start(text, "intuitionistic", S)) as Played;
+      const p = JSON.parse(deduxit.start("linear", text, "intuitionistic", S)) as Played;
       const taken = apply(p, 0, {
         position: at(p, 0, "∃y. (p(y) ⊗ (q(d) ⊸ q(d)))"),
         rule: "∃R",
@@ -343,7 +347,9 @@ describe("the step tree", () => {
     it("redoes a step whose witness names an eigenvariable an undo since lettered anew", () => {
       const text =
         "forall x. p(x), forall x. q(x) |- (forall y. p(y)) * (forall y. forall z. q(z))";
-      let p = JSON.parse(deduxit.start(text, "intuitionistic", S)) as Played & { opened: number[] };
+      let p = JSON.parse(deduxit.start("linear", text, "intuitionistic", S)) as Played & {
+        opened: number[];
+      };
       const left = at(p, 0, "∀x. p(x)");
       p = apply(p, 0, {
         position: at(p, 0, "(∀y. p(y)) ⊗ (∀y. (∀z. q(z)))"),
@@ -380,7 +386,9 @@ describe("the step tree", () => {
 
     it("finds a step's formulas by what they are when a replay orders a goal otherwise", () => {
       const text = "forall x. p(x), q(c) |- (exists z. (p(z) * q(z))) & (exists z. (p(z) * q(z)))";
-      let p = JSON.parse(deduxit.start(text, "intuitionistic", S)) as Played & { opened: number[] };
+      let p = JSON.parse(deduxit.start("linear", text, "intuitionistic", S)) as Played & {
+        opened: number[];
+      };
       p = apply(p, 0, {
         position: at(p, 0, "(∃z. (p(z) ⊗ q(z))) & (∃z. (p(z) ⊗ q(z)))"),
         rule: "&R",
@@ -408,7 +416,9 @@ describe("the step tree", () => {
 
     it("replays an open witness open, and a cut naming an eigenvariable", () => {
       const text = "forall x. (p(x) -o q(x)), forall x. p(x) |- forall y. q(y)";
-      let p = JSON.parse(deduxit.start(text, "intuitionistic", S)) as Played & { opened: number[] };
+      let p = JSON.parse(deduxit.start("linear", text, "intuitionistic", S)) as Played & {
+        opened: number[];
+      };
       p = apply(p, 0, { position: at(p, 0, "∀y. q(y)"), rule: "∀R" });
       const goal = p.opened[0] ?? -1;
       const cut = JSON.parse(

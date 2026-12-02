@@ -2,7 +2,7 @@
 // Licensed under the EUPL
 
 import { describe, expect, it } from "vitest";
-import type { LambdaCalculus } from "./lambda";
+import { deduxitCalculus, type LambdaCalculus } from "./lambda";
 import { type Calculus, lambda, linear, modal, ordinary } from "./suites";
 import {
   type Form,
@@ -196,7 +196,7 @@ function read(c: Calculus, text: string): unknown {
   const call = () => {
     if (c.suite === "ordinary") return deduxit.ordinary_read(text, c.logic, "{}");
     if (c.suite === "modal") return deduxit.modal_read(text, c.system, "{}");
-    if (c.suite === "lambda") return deduxit.lambda_read(text, c.calculus, "{}");
+    if (c.suite === "lambda") return deduxit.lambda_read(text, deduxitCalculus(c.calculus), "{}");
     if (c.suite === "linear") return deduxit.read_as(text, c.mode, "{}");
     throw new Error(`no reader for ${c.suite}`);
   };

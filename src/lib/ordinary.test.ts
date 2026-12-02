@@ -25,10 +25,11 @@ interface Played {
 }
 
 const start = (text: string, logic: string): Played =>
-  JSON.parse(deduxit.ordinary_start(text, logic, S));
+  JSON.parse(deduxit.start("ordinary", text, logic, S));
 const apply = (p: Played, goal: number, side: string, position: number, rule: string): Played =>
   JSON.parse(
-    deduxit.ordinary_apply(
+    deduxit.apply(
+      "ordinary",
       JSON.stringify(p.session),
       goal,
       JSON.stringify({ side, position, rule }),
@@ -36,7 +37,7 @@ const apply = (p: Played, goal: number, side: string, position: number, rule: st
     ),
   );
 const view = (session: OrdinarySession): OrdinaryView =>
-  JSON.parse(deduxit.ordinary_view(JSON.stringify(session), S));
+  JSON.parse(deduxit.view("ordinary", JSON.stringify(session), S));
 
 describe("the ordinary suite", () => {
   it("numbers a goal's formulas as the drawing's ids do: left of ⊢ first", () => {
@@ -70,13 +71,13 @@ describe("the ordinary suite", () => {
   it("closes a first-order goal by the search, and keeps a hint's witness", () => {
     const p = start("forall x. (p(x) -> q(x)), p(c) |- exists y. q(y)", "intuitionistic");
     const goal = asView(p.view).goals[0];
-    const hint = JSON.parse(deduxit.ordinary_hint(JSON.stringify(p.session), 0, S));
+    const hint = JSON.parse(deduxit.hint("ordinary", JSON.stringify(p.session), 0, S));
     expect(hintSteps(goal?.formulas ?? [], hint.steps)).toEqual([
       { position: 2, rule: "∃R", witness: "c" },
     ]);
-    const closed = JSON.parse(deduxit.ordinary_close(JSON.stringify(p.session), 0, S));
+    const closed = JSON.parse(deduxit.close("ordinary", JSON.stringify(p.session), 0, S));
     expect(closed.outcome.verdict).toBe("valid");
-    expect(closed.view.complete).toBe(true);
+    expect(closed.view.finished).toBe(true);
   });
 
   it("writes a session's sequent as the parser reads it back", () => {
@@ -125,18 +126,19 @@ describe("the ordinary suite", () => {
     const on = JSON.stringify({ interactive: { invertible: true } });
     // ∨R₁ is the visitor's choice in LJ; →R and the axiom follow by themselves.
     const started: Played = JSON.parse(
-      deduxit.ordinary_start("|- (a -> a) \\/ b", "intuitionistic", on),
+      deduxit.start("ordinary", "|- (a -> a) \\/ b", "intuitionistic", on),
     );
     expect(started.session.history).toEqual([]);
     const p: Played = JSON.parse(
-      deduxit.ordinary_apply(
+      deduxit.apply(
+        "ordinary",
         JSON.stringify(started.session),
         0,
         JSON.stringify({ side: "right", position: 0, rule: "∨R₁" }),
         on,
       ),
     );
-    expect(p.view.complete).toBe(true);
+    expect(p.view.finished).toBe(true);
     const invertible = new Set(p.view.invertible);
     const back = retract(p.session, undefined, invertible);
     expect(back?.reopened).toBe(0);
@@ -145,9 +147,9 @@ describe("the ordinary suite", () => {
     expect(view(retract(p.session, undefined)?.session as OrdinarySession).steps).toBe(2);
     // Where every step was the page's, there is nothing to take back.
     const all: Played = JSON.parse(
-      deduxit.ordinary_start("a /\\ b |- b /\\ a", "intuitionistic", on),
+      deduxit.start("ordinary", "a /\\ b |- b /\\ a", "intuitionistic", on),
     );
-    expect(all.view.complete).toBe(true);
+    expect(all.view.finished).toBe(true);
     expect(retract(all.session, undefined, new Set(all.view.invertible))).toBeUndefined();
     expect(retract(all.session, undefined)).toBeDefined();
   });
@@ -190,7 +192,8 @@ describe("the ordinary suite", () => {
             const rule = useful[(choice >> 6) % Math.max(1, useful.length)];
             if (choice % 7 === 0) {
               const closed = JSON.parse(
-                deduxit.ordinary_close(
+                deduxit.close(
+                  "ordinary",
                   JSON.stringify(p.session),
                   goal.goal,
                   JSON.stringify({ limits: { work: 4096 } }),
@@ -216,7 +219,7 @@ describe("the ordinary suite", () => {
           expect(stepsOf(back.session).length).toBe(back.session.history.length);
           // The last step retracted is deduxit's own undo.
           if (back.session.history.length === p.session.history.length - 1 && goal === undefined) {
-            const undone = JSON.parse(deduxit.ordinary_undo(JSON.stringify(p.session), S));
+            const undone = JSON.parse(deduxit.undo("ordinary", JSON.stringify(p.session), S));
             expect(back.session).toEqual(undone.session);
             compared++;
           }
@@ -277,7 +280,7 @@ describe("an ordinary proof's steps as they replay", () => {
       start(text, logic),
       plan.map((x) => [...x]),
     );
-    expect(proved.view.complete).toBe(true);
+    expect(proved.view.finished).toBe(true);
     let again = start(text, into);
     // Each premise the source made, to the goal the replay opened for it.
     const goals = new Map([[0, 0]]);
@@ -289,7 +292,7 @@ describe("an ordinary proof's steps as they replay", () => {
       for (const [i, p] of premises.entries()) goals.set(p, opened[i] ?? -1);
       again = next;
     }
-    expect(again.view.complete).toBe(true);
+    expect(again.view.finished).toBe(true);
     expect(stepsOf(again.session).map((x) => x.rule)).toEqual(
       stepsOf(proved.session).map((x) => x.rule),
     );

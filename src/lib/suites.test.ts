@@ -14,6 +14,7 @@ import {
   parameterOf,
   SUITES,
 } from "./suites";
+import { deduxitCalculus, type LambdaCalculus } from "./lambda";
 import { deduxit } from "./testing";
 
 describe("the suite registry", () => {
@@ -38,7 +39,9 @@ describe("the suite registry", () => {
       // The page offers a part of deduxit's values (the linear suite's cyclic and Lambek modes
       // are not on the page), and a new tab starts in deduxit's default where it names one; the
       // linear, ordinary and modal suites name none, and the page's start is one of their values.
-      for (const value of suite.values) expect(parameter?.values).toContain(value);
+      const named = (value: string) =>
+        suite.key === "lambda" ? deduxitCalculus(value as LambdaCalculus) : value;
+      for (const value of suite.values) expect(parameter?.values).toContain(named(value));
       if (parameter?.default !== undefined)
         expect(parameterOf(suite.start)).toBe(parameter.default);
       else expect(parameter?.values).toContain(parameterOf(suite.start));

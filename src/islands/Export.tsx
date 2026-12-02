@@ -197,7 +197,7 @@ export function ExportPanel(props: {
         return p.session ?? undefined;
     }
   };
-  const complete = () => proof()?.view?.complete === true;
+  const complete = () => proof()?.view?.finished === true;
   /** A linear goal's refutation the search found, for its certificate. */
   const refutation = (): Outcome | undefined => {
     const p = proof();

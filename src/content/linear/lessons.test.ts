@@ -52,10 +52,13 @@ const TAB_BUDGET = 2 ** 26;
 const within = (work: number) => JSON.stringify({ limits: { work } });
 /** The open goals of a session, by number. */
 const open = (doc: SessionDoc): number[] =>
-  JSON.parse(deduxit.view(JSON.stringify(doc), "")).goals.map((g: { goal: number }) => g.goal);
+  JSON.parse(deduxit.view("linear", JSON.stringify(doc), "")).goals.map(
+    (g: { goal: number }) => g.goal,
+  );
 /** deduxit's verdict on a goal, by the search within the page's budget. */
 const verdictOn = (doc: SessionDoc, goal: number): string =>
-  JSON.parse(deduxit.close(JSON.stringify(doc), goal, within(TAB_BUDGET))).outcome.verdict;
+  JSON.parse(deduxit.close("linear", JSON.stringify(doc), goal, within(TAB_BUDGET))).outcome
+    .verdict;
 
 describe("Learn's lessons", () => {
   it("are the eleven lessons of the progression, in its order", () => {
@@ -97,13 +100,13 @@ describe("Learn's lessons", () => {
       const doc = session(l.data.worked);
       const all = actions(doc);
       let at = JSON.parse(
-        deduxit.start(problems.get(l.data.worked)?.sequent, doc.mode, ""),
+        deduxit.start("linear", problems.get(l.data.worked)?.sequent, doc.mode, ""),
       ).session;
       for (const action of all.slice(0, before)) {
         if (action.kind !== "step") throw new Error("a worked proof is made of steps");
         const goal = goalAt(at, action.path);
         at = JSON.parse(
-          deduxit.apply(JSON.stringify(at), goal ?? -1, JSON.stringify(action.step), ""),
+          deduxit.apply("linear", JSON.stringify(at), goal ?? -1, JSON.stringify(action.step), ""),
         ).session;
       }
       const action = all[before];
@@ -115,7 +118,7 @@ describe("Learn's lessons", () => {
         true,
       );
       // Legal all the same: deduxit applies it.
-      expect(() => deduxit.apply(JSON.stringify(at), goal, wrong, "")).not.toThrow();
+      expect(() => deduxit.apply("linear", JSON.stringify(at), goal, wrong, "")).not.toThrow();
     },
   );
 
@@ -135,13 +138,13 @@ describe("Learn's lessons", () => {
       const wrong = steps.findIndex((s: { misconception?: string }) => !s.misconception);
       expect(steps.filter((s: { misconception?: string }) => !s.misconception)).toHaveLength(1);
       let at: SessionDoc = JSON.parse(
-        deduxit.start(problems.get(l.data.worked)?.sequent, doc.mode, ""),
+        deduxit.start("linear", problems.get(l.data.worked)?.sequent, doc.mode, ""),
       ).session;
       for (const [k, action] of actions(doc).entries()) {
         if (action.kind !== "step") throw new Error("an attempt is made of steps");
         const goal = goalAt(at, action.path) ?? -1;
         at = JSON.parse(
-          deduxit.apply(JSON.stringify(at), goal, JSON.stringify(action.step), ""),
+          deduxit.apply("linear", JSON.stringify(at), goal, JSON.stringify(action.step), ""),
         ).session;
         const verdicts = open(at).map((g) => verdictOn(at, g));
         if (k < wrong) expect(verdicts, `after step ${k + 1}`).not.toContain("unprovable");
@@ -159,9 +162,9 @@ describe("Learn's lessons", () => {
       expect([...problems.values()].some((p) => p.sequent === sequent && p.mode === mode)).toBe(
         false,
       );
-      const start = JSON.parse(deduxit.start(sequent, mode, "")).session;
+      const start = JSON.parse(deduxit.start("linear", sequent, mode, "")).session;
       const at = (work: number) =>
-        JSON.parse(deduxit.close(JSON.stringify(start), 0, within(work))).outcome.verdict;
+        JSON.parse(deduxit.close("linear", JSON.stringify(start), 0, within(work))).outcome.verdict;
       for (const work of [budget, 2 * budget, 4 * budget])
         expect(at(work), `${work}`).toBe("unknown");
       expect(l.data.unknown.text).toContain(`${8 * budget} units`);
@@ -178,8 +181,10 @@ describe("Learn's lessons", () => {
         expect(problem?.lesson, item.problem).toBe(l.data.lesson);
         if (l.data.gallery.act === "ask") expect(problem?.verdict, item.problem).toBe("unprovable");
         else {
-          const view = JSON.parse(deduxit.view(JSON.stringify(session(item.problem)), ""));
-          expect(view.complete, item.problem).toBe(true);
+          const view = JSON.parse(
+            deduxit.view("linear", JSON.stringify(session(item.problem)), ""),
+          );
+          expect(view.finished, item.problem).toBe(true);
           expect(view.net, item.problem).toBeNull();
         }
       }
@@ -207,7 +212,7 @@ describe("Learn's lessons", () => {
       for (const c of l.data.counts) {
         expect(problems.get(c.problem)?.lesson, c.problem).toBe(l.data.lesson);
         const doc = session(c.problem);
-        const view = JSON.parse(deduxit.view(JSON.stringify(doc), ""));
+        const view = JSON.parse(deduxit.view("linear", JSON.stringify(doc), ""));
         expect(
           view.cuts.map((x: { formula: string }) => x.formula),
           c.problem,
@@ -233,7 +238,7 @@ describe("Learn's lessons", () => {
         readFileSync(new URL(`./lessons/${l.id}.refusal.json`, import.meta.url), "utf8"),
       );
       expect(doc.mode).toBe(problem?.mode);
-      const start = JSON.parse(deduxit.start(problem?.sequent, doc.mode, "")).session;
+      const start = JSON.parse(deduxit.start("linear", problem?.sequent, doc.mode, "")).session;
       expect(doc.sequent).toEqual(start.sequent);
       expect(steps.map((s: { rule: string }) => s.rule)).toEqual(
         doc.history.map((h) => doc.inferences[h]?.rule),
@@ -241,14 +246,14 @@ describe("Learn's lessons", () => {
       const [goal, ...more] = open(doc);
       expect(more).toEqual([]);
       const step = JSON.stringify({ position: refused.position, rule: refused.rule });
-      expect(() => deduxit.apply(JSON.stringify(doc), goal ?? -1, step, "")).toThrow(
+      expect(() => deduxit.apply("linear", JSON.stringify(doc), goal ?? -1, step, "")).toThrow(
         /eigenvariable/,
       );
     },
   );
 
   it.each(lessons.filter((l) => l.data.net))("$id's worked proof has a net to see", (l) => {
-    const view = JSON.parse(deduxit.view(JSON.stringify(session(l.data.worked)), ""));
+    const view = JSON.parse(deduxit.view("linear", JSON.stringify(session(l.data.worked)), ""));
     expect(view.net).toBeNull();
   });
 

@@ -805,7 +805,7 @@ export function SearchPanel(props: { prover: Prover; ui: Ui }) {
         <button
           type="button"
           class="btn btn-primary"
-          disabled={props.prover.busy() || !!props.prover.current()?.view?.complete}
+          disabled={props.prover.busy() || !!props.prover.current()?.view?.finished}
           onClick={search}
         >
           Search

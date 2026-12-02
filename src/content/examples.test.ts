@@ -12,9 +12,10 @@ describe("the sequent field's examples", () => {
   it("are decided by deduxit as the file says, in every logic, well within the page's budget", () => {
     for (const example of examples) {
       for (const [logic, verdict] of Object.entries(example.verdicts)) {
-        const started = JSON.parse(deduxit.ordinary_start(example.sequent, logic, "{}"));
+        const started = JSON.parse(deduxit.start("ordinary", example.sequent, logic, "{}"));
         const closed = JSON.parse(
-          deduxit.ordinary_close(
+          deduxit.close(
+            "ordinary",
             JSON.stringify(started.session),
             0,
             JSON.stringify({ limits: { work: Math.floor(BUDGET / 100) } }),

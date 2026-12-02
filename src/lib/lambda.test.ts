@@ -113,7 +113,7 @@ describe("what the panel says", () => {
   });
 
   it("checks a term of System F and drops its type abstractions for an untyped calculus", () => {
-    const term = deduxit.lambda_read(SYSTEM_F_EXAMPLE, "system_f", "");
+    const term = deduxit.lambda_read(SYSTEM_F_EXAMPLE, "system-f", "");
     const typed = JSON.parse(deduxit.lambda_check(term, "")) as Typed;
     expect(typedWords(typed).sentence).toMatch(/^Its type is a → a\./);
     const polymorphic = String.raw`\f:forall X. X -> X. (/\Y. \y:Y. f [Y] y) [a /\ b]`;

@@ -8,7 +8,7 @@ import { deduxit } from "./testing";
 
 /** A sequent's JSON, as an ordinary session holds it. */
 const form = (text: string): SequentForm =>
-  JSON.parse(deduxit.ordinary_start(text, "classical", "{}")).session.sequent;
+  JSON.parse(deduxit.start("ordinary", text, "classical", "{}")).session.sequent;
 
 /** deduxit's review of a written tableau. */
 const review = (text: string, sequent: string) =>

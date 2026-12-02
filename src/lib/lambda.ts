@@ -53,6 +53,12 @@ export const LAMBDA_CALCULI: readonly LambdaCalculus[] = [
   "system_f_affine",
 ];
 
+/**
+ * A calculus's name as deduxit reads it: deduxit names its calculi in kebab case (`system-f`),
+ * where the page keeps the names its links and stored tabs hold (`system_f`).
+ */
+export const deduxitCalculus = (c: LambdaCalculus): string => c.replaceAll("_", "-");
+
 /** How a calculus types its terms. */
 export const typingOf = (c: LambdaCalculus): LambdaTyping =>
   c.startsWith("untyped") ? "untyped" : c.startsWith("system_f") ? "system_f" : "simple";

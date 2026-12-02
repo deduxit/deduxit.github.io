@@ -16,7 +16,7 @@ import { deduxit } from "./testing";
 
 /** An ordinary sequent's JSON, as a session deduxit starts on the text holds it. */
 const formOf = (text: string): SequentForm =>
-  JSON.parse(deduxit.ordinary_start(text, "classical", "{}")).session.sequent as SequentForm;
+  JSON.parse(deduxit.start("ordinary", text, "classical", "{}")).session.sequent as SequentForm;
 
 describe("the problem of a sequent", () => {
   it("derives the formula right of ⊢ from those left of it, in the logic's calculus", () => {
@@ -42,7 +42,12 @@ describe("the problem of a sequent", () => {
     for (const logic of Object.keys(CALCULI) as (keyof typeof CALCULI)[]) {
       const p = problemOf(formOf("a ∧ ⊤, a → ¬b ⊢ ¬¬(b ↔ a) ∨ c"), logic);
       const started = JSON.parse(
-        deduxit.rules_start(p.calculus, p.goal, JSON.stringify(p.assumptions), "{}"),
+        deduxit.start(
+          "rules",
+          JSON.stringify({ goal: p.goal, assumptions: p.assumptions }),
+          p.calculus,
+          "{}",
+        ),
       );
       expect(started.view.calculus.name).toBe(p.calculus);
       expect(started.view.goals[0].lines.map((l: { sequent: string }) => l.sequent)).toEqual(

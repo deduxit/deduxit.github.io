@@ -40,9 +40,9 @@ const BUDGET = 2 ** 26;
 
 /** deduxit's verdict on a sequent in a logic, as the page's Close goal reaches it. */
 function decided(sequent: string, logic: string): string {
-  const started = JSON.parse(deduxit.ordinary_start(sequent, logic, "{}"));
+  const started = JSON.parse(deduxit.start("ordinary", sequent, logic, "{}"));
   const settings = JSON.stringify({ limits: { work: Math.floor(BUDGET / 100) } });
-  return JSON.parse(deduxit.ordinary_close(JSON.stringify(started.session), 0, settings)).outcome
+  return JSON.parse(deduxit.close("ordinary", JSON.stringify(started.session), 0, settings)).outcome
     .verdict;
 }
 
@@ -63,23 +63,29 @@ function steps(l: Lesson, sequent: string, form: unknown): (string | undefined)[
   const text = readFileSync(file, "utf8");
   const session = JSON.parse(text) as Session;
   if (l.method === "sequent") {
-    const started = JSON.parse(deduxit.ordinary_start(sequent, l.logic, "{}")).session as Session;
+    const started = JSON.parse(deduxit.start("ordinary", sequent, l.logic, "{}"))
+      .session as Session;
     expect(session.sequent).toEqual(started.sequent);
-    expect(JSON.parse(deduxit.ordinary_view(text, "{}")).goals).toEqual([]);
+    expect(JSON.parse(deduxit.view("ordinary", text, "{}")).goals).toEqual([]);
     return (session.history ?? []).map((k) => session.inferences[k]?.rule);
   }
-  const view = JSON.parse(deduxit.rules_view(text, "{}"));
+  const view = JSON.parse(deduxit.view("rules", text, "{}"));
   expect(view.finished).toBe(true);
   const q = problemOf(form as never, l.method === "tableau" ? "classical" : l.logic);
   const started =
     l.method === "tableau"
-      ? deduxit.rules_start(
-          "tableau",
+      ? deduxit.start(
+          "rules",
           [...q.assumptions.map((a) => `T (${a})`), `F (${q.goal})`].join(", "),
-          "",
+          "tableau",
           "{}",
         )
-      : deduxit.rules_start(q.calculus, q.goal, JSON.stringify(q.assumptions), "{}");
+      : deduxit.start(
+          "rules",
+          JSON.stringify({ goal: q.goal, assumptions: q.assumptions }),
+          q.calculus,
+          "{}",
+        );
   const fresh = JSON.parse(started).view;
   expect([view.sequent, view.assumptions]).toEqual([fresh.sequent, fresh.assumptions]);
   return (session.history ?? []).map((k) => session.nodes[k]?.rule ?? "line");
@@ -99,7 +105,8 @@ describe("the ordinary course", () => {
     describe(`lesson ${id}`, () => {
       const problem = problems.get(l.worked);
       const sequent = problem?.sequent ?? "";
-      const form = JSON.parse(deduxit.ordinary_start(sequent, "classical", "{}")).session.sequent;
+      const form = JSON.parse(deduxit.start("ordinary", sequent, "classical", "{}")).session
+        .sequent;
 
       it("works a problem of the store its logic proves, or a table of any classical one", () => {
         if (l.method === "table") {
@@ -124,8 +131,9 @@ describe("the ordinary course", () => {
         if (l.method === "table") return;
         const file = new URL(`problems/${l.worked}.${l.method}.json`, here);
         let doc = readFileSync(file, "utf8");
-        const undo = l.method === "sequent" ? deduxit.ordinary_undo : deduxit.rules_undo;
-        for (const _ of l.steps) doc = JSON.stringify(JSON.parse(undo(doc, "{}")).session);
+        const suite = l.method === "sequent" ? "ordinary" : "rules";
+        for (const _ of l.steps)
+          doc = JSON.stringify(JSON.parse(deduxit.undo(suite, doc, "{}")).session);
         expect((JSON.parse(doc) as Session).history ?? []).toEqual([]);
       });
 

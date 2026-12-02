@@ -174,7 +174,7 @@ export function elimSettings(prover: Prover): string {
 /** What the cut elimination view acts on: the net where its toggle says so and there is one. */
 export function elimOn(prover: Prover, ui: Ui): On {
   const p = prover.current();
-  const finished = !!p?.view?.complete && p.view.net === null;
+  const finished = !!p?.view?.finished && p.view.net === null;
   return finished && p ? wayOf<On>(ui, p.id, "elim", "tree") : "tree";
 }
 
@@ -242,7 +242,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
 
   const netReady = () => {
     const v = view();
-    return !!v && v.complete && v.net === null;
+    return !!v && v.finished && v.net === null;
   };
 
   /** The view an elimination acts on: the net while the net is shown, else the derivation. */
@@ -289,7 +289,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
           setGoalHits([]);
           return;
         }
-        const finished = v.complete && v.net === null;
+        const finished = v.finished && v.net === null;
         const net =
           finished &&
           (tab === "net" || (tab === "elim" && elimOn(props.prover, props.ui) === "net"));
@@ -354,8 +354,8 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
         const fresh =
           shownProof !== props.prover.store.active ||
           shownKind !== kind ||
-          (v.complete && !shownComplete);
-        shownComplete = v.complete;
+          (v.finished && !shownComplete);
+        shownComplete = v.finished;
         shownProof = props.prover.store.active ?? undefined;
         shownKind = kind;
         if (fresh) fitView();
@@ -1238,7 +1238,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   function announce(applied: boolean, rule: string) {
     const note = proof()?.note;
     if (applied) {
-      setUi("live", proof()?.view?.complete ? "Proved: every goal is closed." : `${rule} applied.`);
+      setUi("live", proof()?.view?.finished ? "Proved: every goal is closed." : `${rule} applied.`);
     } else if (note) {
       setUi("live", `${note.said.keyword}. ${note.said.sentence}`);
       const button = stage.querySelector(".fb[data-active]");
@@ -1440,7 +1440,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   // The cut elimination view starts its elimination by itself, on the proof as it is now.
   createEffect(() => {
     const p = proof();
-    if (ui.tab !== "elim" || !p?.view?.complete || props.prover.busy()) return;
+    if (ui.tab !== "elim" || !p?.view?.finished || props.prover.busy()) return;
     const added = addedOf(props.ui, p.id, "elim");
     if (!added || staleOf(p, added) || p.elim[onView()]) return;
     void props.prover.eliminate(onView(), drawJson());
@@ -2136,7 +2136,7 @@ export function GoalNotes(props: { prover: Prover; ui: Ui }) {
     const goal = props.prover.activeGoal();
     if (!p?.note || !p.session || ui.tab !== "tree") return null;
     const at = goalAt(p.session, p.note.path);
-    return at === goal || (p.note.path.length === 0 && !p.view?.complete) ? p.note : null;
+    return at === goal || (p.note.path.length === 0 && !p.view?.finished) ? p.note : null;
   });
   const pointed = () => pointer(props.prover, props.ui);
   /** Whether a search on the sequent itself found it has no proof. */
@@ -2338,7 +2338,7 @@ export function GuideLine(props: { prover: Prover; ui: Ui }) {
     if (pointer(props.prover, props.ui)) return null;
     if (isNatural(p.calculus))
       return "Press a rule to work back from the goal, or cite lines to work forward from them.";
-    if (p.view?.complete) return "Every goal is closed: the sequent is proved.";
+    if (p.view?.finished) return "Every goal is closed: the sequent is proved.";
     if (ui.goalMenu !== null) return "Press ✓ to let the search close this goal.";
     if (ui.split)
       return `Press a formula to move it to the other premise, then press ${ui.split.rule} ↵.`;

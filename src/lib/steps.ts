@@ -609,7 +609,13 @@ export function play(
     }
     try {
       const next = JSON.parse(
-        prover.apply(JSON.stringify(played.session), goal, JSON.stringify(form), settings),
+        prover.apply(
+          "linear",
+          JSON.stringify(played.session),
+          goal,
+          JSON.stringify(form),
+          settings,
+        ),
       ) as Played;
       const took = next.view.opened?.find((o) => o.inference === goal)?.term;
       const term = action.term;
@@ -622,7 +628,9 @@ export function play(
           ? took === (term === null ? null : lettered(term, played))
           : typeof took === "string");
       if (!kept || !same(madeOf(next.session, goal, quantified(next)), moved(action.made))) {
-        played = JSON.parse(prover.undo(JSON.stringify(next.session), settings)) as Played;
+        played = JSON.parse(
+          prover.undo("linear", JSON.stringify(next.session), settings),
+        ) as Played;
         return false;
       }
       played = next;
@@ -664,7 +672,9 @@ export function play(
       moves.push(move);
       if (!same(madeOf(next.session, goal, quantified(next)), moved(action.made))) {
         moves.pop();
-        played = JSON.parse(prover.undo(JSON.stringify(next.session), settings)) as Played;
+        played = JSON.parse(
+          prover.undo("linear", JSON.stringify(next.session), settings),
+        ) as Played;
         return false;
       }
       played = next;
@@ -692,7 +702,9 @@ export function play(
     try {
       const closed = action.own
         ? undefined
-        : (JSON.parse(prover.close(JSON.stringify(played.session), goal, settings)) as Played & {
+        : (JSON.parse(
+            prover.close("linear", JSON.stringify(played.session), goal, settings),
+          ) as Played & {
             outcome: { verdict: string };
             refused: unknown;
           });
@@ -757,7 +769,9 @@ export function principals(
 ): (Operands | null)[] {
   const found: (Operands | null)[] = todo.map(() => null);
   const kept = [...todo.entries()].filter(([, a]) => a.kind !== "close");
-  const start = JSON.parse(prover.start(JSON.stringify(doc.sequent), doc.mode, settings)) as Played;
+  const start = JSON.parse(
+    prover.start("linear", JSON.stringify(doc.sequent), doc.mode, settings),
+  ) as Played;
   const replayed = play(
     prover,
     start,
@@ -841,6 +855,8 @@ export function replay(
   todo: readonly Action[],
   settings: string,
 ): Replayed {
-  const start = JSON.parse(prover.start(JSON.stringify(doc.sequent), doc.mode, settings)) as Played;
+  const start = JSON.parse(
+    prover.start("linear", JSON.stringify(doc.sequent), doc.mode, settings),
+  ) as Played;
   return play(prover, start, todo, settings);
 }

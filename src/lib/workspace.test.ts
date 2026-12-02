@@ -17,7 +17,7 @@ import {
 const statement = (text: string, logic = "classical") =>
   deduxit.workspace_statement("ordinary", text, logic, "{}");
 const session = (text: string, logic = "classical") =>
-  JSON.stringify(JSON.parse(deduxit.ordinary_start(text, logic, "{}")).session);
+  JSON.stringify(JSON.parse(deduxit.start("ordinary", text, logic, "{}")).session);
 const edit = (doc: string, action: Action) =>
   JSON.parse(deduxit.workspace_edit(doc, JSON.stringify(action), "", "{}")) as {
     workspace: string;

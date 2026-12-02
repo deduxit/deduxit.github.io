@@ -27,9 +27,10 @@ const store = readdirSync(here)
 
 /** deduxit's verdict on a sequent in a logic, as the page's Close goal reaches it. */
 function decided(sequent: string, logic: string): string {
-  const started = JSON.parse(deduxit.ordinary_start(sequent, logic, "{}"));
+  const started = JSON.parse(deduxit.start("ordinary", sequent, logic, "{}"));
   const closed = JSON.parse(
-    deduxit.ordinary_close(
+    deduxit.close(
+      "ordinary",
       JSON.stringify(started.session),
       0,
       JSON.stringify({ limits: { work: Math.floor(BUDGET / 100) } }),

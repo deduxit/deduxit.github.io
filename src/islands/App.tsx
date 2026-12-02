@@ -925,7 +925,7 @@ export default function App(props: {
                             </p>
                           )}
                         </Show>
-                        <Show when={current()?.view?.complete && ui.tab === "tree"}>
+                        <Show when={current()?.view?.finished && ui.tab === "tree"}>
                           <p class="note verdict" role="status">
                             <span class="kw ok">Proved.</span> Every goal is closed.
                           </p>

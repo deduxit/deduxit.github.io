@@ -126,11 +126,11 @@ describe("the store of problems", () => {
         // A session with cuts keeps its cut formulas in its sequent; the sequent it proves is
         // the one deduxit starts from, which leaves them out.
         const conclusion = (s: unknown) =>
-          JSON.parse(deduxit.start(JSON.stringify(s), problem.mode, "")).session.sequent;
+          JSON.parse(deduxit.start("linear", JSON.stringify(s), problem.mode, "")).session.sequent;
         expect(conclusion(read.sequent)).toEqual(conclusion(sequent));
       } else expect(read.sequent).toEqual(sequent);
-      const view = JSON.parse(deduxit.view(JSON.stringify(read.session), ""));
-      expect(view.complete).toBe(true);
+      const view = JSON.parse(deduxit.view("linear", JSON.stringify(read.session), ""));
+      expect(view.finished).toBe(true);
       // The proof checks.
       expect(() => deduxit.proof(JSON.stringify(read.session), "")).not.toThrow();
     });

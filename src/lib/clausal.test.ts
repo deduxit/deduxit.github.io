@@ -27,7 +27,8 @@ const resolve = (sequent: string, options: object) =>
 describe("normal forms", () => {
   it("offers the forms deduxit lists", () => {
     const about = JSON.parse(deduxit.about());
-    const normal = about.suites[1].transformations.find(
+    const ordinary = about.suites.find((s: { suite: string }) => s.suite === "ordinary");
+    const normal = ordinary.transformations.find(
       (t: { transformation: string }) => t.transformation === "normal",
     );
     expect(new Set(FORMS.map((f) => f.key))).toEqual(new Set(normal.forms));
@@ -82,7 +83,7 @@ describe("refutations", () => {
     const start = deduxit.ordinary_clauses("a -> b, a |- b", "", "{}");
     const r = JSON.parse(start) as Refutation;
     expect(r.clauses.map((c) => clauseText(r.atoms, c))).toEqual(["¬a ∨ b", "a", "¬b"]);
-    expect(() => deduxit.ordinary_resolve_step(start, 0, 2, 1, "{}")).toThrow(/step_refused/);
+    expect(() => deduxit.ordinary_resolve_step(start, 0, 2, 1, "{}")).toThrow(/"code":"step"/);
     const one = JSON.parse(deduxit.ordinary_resolve_step(start, 0, 1, 1, "{}")) as Stepped;
     expect(clauseText(r.atoms, one.refutation.resolvents[0]?.clause ?? [])).toBe("b");
     const two = JSON.parse(

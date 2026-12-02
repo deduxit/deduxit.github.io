@@ -94,7 +94,7 @@ export function tone(proof: Proof): "ok" | "bad" | "warn" | "open" | "none" {
     return verdict === "valid" ? "ok" : verdict === "not_valid" ? "bad" : verdict ? "warn" : "none";
   }
   if (!proof.view) return "none";
-  if (proof.view.complete) return "ok";
+  if (proof.view.finished) return "ok";
   if (proof.verdict?.tone === "bad") return "bad";
   if (proof.verdict?.tone === "warn") return "warn";
   return "open";
@@ -192,7 +192,7 @@ export interface Cell {
 /** Whether a proof's net can be drawn: its proof finished and a net. */
 export const netReady = (proof: Proof | undefined) => {
   const v = proof?.view;
-  return !!v && v.complete && v.net === null;
+  return !!v && v.finished && v.net === null;
 };
 
 /** Whether a proof's sequent has a truth table and a tableau: a started classical ordinary one. */
@@ -750,7 +750,7 @@ export function Tools(props: {
   const proving = () => ui.tab === "tree" && !!proof()?.session && !natural();
   /** Whether the view is a derivation in a calculus given as rules (a modal proof step by step). */
   const ruled = () => !!proof()?.custom?.session;
-  const searchOff = () => !proving() || !!proof()?.view?.complete || busy();
+  const searchOff = () => !proving() || !!proof()?.view?.finished || busy();
   const linearClassical = () => {
     const c = proof()?.calculus;
     return c?.suite === "linear" && !intuitionistic(c);
@@ -1085,7 +1085,7 @@ export function Tools(props: {
             />
           </fieldset>
         </Show>
-        <Show when={!!proof()?.view?.complete && (proof()?.view?.cuts.length ?? 0) > 0}>
+        <Show when={!!proof()?.view?.finished && (proof()?.view?.cuts.length ?? 0) > 0}>
           <fieldset class="tool-group" aria-label="Cuts">
             <Tool
               name="Eliminate cuts"
@@ -1100,7 +1100,7 @@ export function Tools(props: {
               name="Cut"
               rare
               icon={<Sign name="cut" />}
-              disabled={!proving() || !!proof()?.view?.complete || busy()}
+              disabled={!proving() || !!proof()?.view?.finished || busy()}
               pressed={ui.cutting !== null}
               onClick={() => {
                 const goal = props.prover.activeGoal();

@@ -153,7 +153,7 @@ export interface View {
   /** The linear mode; an ordinary view has none. */
   readonly mode?: Mode;
   readonly fragment: string;
-  readonly complete: boolean;
+  readonly finished: boolean;
   readonly steps: number;
   readonly goals: readonly { readonly goal: number; readonly formulas: readonly GoalFormula[] }[];
   /** `inferences[n]` is the inference the drawing's `i<n>` is. */
@@ -295,11 +295,11 @@ export interface Inverted extends Played {
  * them: synchronous, JSON text in and out, a failure thrown as its JSON.
  */
 export interface Prover {
-  start(sequent: string, mode: string, settings: string): string;
-  apply(session: string, goal: number, step: string, settings: string): string;
+  start(suite: string, sequent: string, mode: string, settings: string): string;
+  apply(suite: string, session: string, goal: number, step: string, settings: string): string;
   cut(session: string, goal: number, formula: string, left: string, settings: string): string;
-  close(session: string, goal: number, settings: string): string;
-  undo(session: string, settings: string): string;
+  close(suite: string, session: string, goal: number, settings: string): string;
+  undo(suite: string, session: string, settings: string): string;
 }
 
 /** The library's error a call threw, read from its JSON, or one of the page's own. */

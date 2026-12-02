@@ -132,7 +132,7 @@ export function staleOf(p: Proof, added: Added): boolean {
   const from = added.view === "tree" ? "own" : VIEWS[added.view].from;
   if (from === "own") return false;
   // A view of a proof that is no longer finished waits for it, as one made from a changed proof.
-  if (from === "proof" && !p.view?.complete) return true;
+  if (from === "proof" && !p.view?.finished) return true;
   return added.source !== sourceOf(p, added.view);
 }
 
@@ -256,7 +256,7 @@ export function entries(prover: Prover, ui: Ui): readonly Entry[] {
     view === "net" ? netReady(p) && !!p : !!p && !!addedOf(ui, p.id, view);
   const classical = classicalWhy(p);
   const decides = classical;
-  const complete = !!p?.view?.complete;
+  const complete = !!p?.view?.finished;
   const cuts = p?.view?.cuts.length ?? 0;
   const termCall = c && c.suite !== "rules" ? suite(c.suite).term : null;
   const negative = (view: Negative, name: string, sub: string): Entry => ({
@@ -445,7 +445,7 @@ export function StaleBar(props: { prover: Prover; ui: Ui; proof: string; view: V
   const added = () => addedOf(props.ui, props.proof, props.view);
   const fromProof = () => props.view !== "tree" && VIEWS[props.view].from === "proof";
   const p = () => props.prover.store.proofs.find((q) => q.id === props.proof);
-  const waits = () => fromProof() && !p()?.view?.complete;
+  const waits = () => fromProof() && !p()?.view?.finished;
   const label = () => (added()?.steps ? "Start again" : "Update");
   return (
     <div class="stale-bar" role="status">
@@ -688,7 +688,7 @@ export function EmbeddingView(props: {
 /** The finished proof's λ-term, by its suite's call, and "Copy as text" among the tools. */
 export function TermView(props: { prover: Prover; ui: Ui; proof: Proof; stale: boolean }) {
   const [term] = createResource(
-    () => (props.proof.view?.complete ? props.proof.session : undefined),
+    () => (props.proof.view?.finished ? props.proof.session : undefined),
     async (session) => {
       const call = suite(isOrdinary(session) ? "ordinary" : "linear").term ?? "term";
       try {

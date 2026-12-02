@@ -37,11 +37,11 @@ export interface OrdinarySession {
 /** A side of ⊢, as the ordinary calls name it. */
 export type Side = "left" | "right";
 
-/** What `ordinary_view` answers. */
+/** What `view` answers with `ordinary`. */
 export interface OrdinaryView {
   readonly logic: Logic;
   readonly calculus: string;
-  readonly complete: boolean;
+  readonly finished: boolean;
   readonly steps: number;
   readonly goals: readonly {
     readonly goal: number;
@@ -112,7 +112,7 @@ export const structureOf = (outcome: unknown): OrdinaryOutcome["structure"] => {
 };
 
 /**
- * A step as `ordinary_apply` takes it: the formula's side and position there, the rule, and for
+ * A step as `apply` takes it with `ordinary`: the formula's side and position there, the rule, and for
  * ∃R or ∀L the witness as text (left out: open, `$1`).
  */
 export interface OrdinaryStep {
@@ -292,7 +292,7 @@ export function stepsOf(doc: OrdinarySession): { goal: number; rule: string }[] 
 }
 
 /**
- * Each step of an ordinary session as `ordinary_apply` takes it again on the goal it expanded:
+ * Each step of an ordinary session as `apply` takes it again on the goal it expanded:
  * the rule above the structural run (`stepsOf`) and its principal, found in the goal's own lists
  * by the formula it is (a run's contractions copy formulas, its weakenings drop them). An axiom
  * names no principal: its formula is the one on both sides of ⊢. Each step comes with its formula
@@ -311,7 +311,7 @@ export function replaySteps(
 }
 
 /**
- * A step on `goal` as `ordinary_apply` takes it again, by the rule above its structural run;
+ * A step on `goal` as `apply` takes it again, by the rule above its structural run;
  * undefined where the goal holds no such step.
  */
 function takenAt(
@@ -343,7 +343,7 @@ function takenAt(
 
 /**
  * The formula each step of an ordinary session acted on, by its entry in the history, as
- * deduxit's view writes it (`view` is `ordinary_view` on a session's JSON): a rule's principal
+ * deduxit's view writes it (`view` is the module's `view` with `ordinary` on a session's JSON): a rule's principal
  * formula, an axiom's formula, null where none is found. The document numbers formulas and has
  * no text of its own, so each step's goal is opened again and read from the view.
  */
@@ -386,7 +386,7 @@ const NO_NET: Failure = {
 export function asView(v: OrdinaryView): View {
   return {
     fragment: v.calculus,
-    complete: v.complete,
+    finished: v.finished,
     steps: v.steps,
     goals: v.goals.map((g) => ({
       goal: g.goal,
@@ -423,7 +423,7 @@ export function sided(
     : { side: "right", position: position - left };
 }
 
-/** A step of the page's (a place, or a side and position given) as `ordinary_apply` takes it. */
+/** A step of the page's (a place, or a side and position given) as `apply` takes it with `ordinary`. */
 export function ordinaryStep(formulas: readonly GoalFormula[], step: StepForm): OrdinaryStep {
   const witness = step.witness === undefined ? {} : { witness: step.witness };
   if (step.side) return { side: step.side, position: step.position, rule: step.rule, ...witness };

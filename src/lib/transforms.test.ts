@@ -24,7 +24,7 @@ const translate = (text: string, translation: string): Comparison =>
 const interpolate = (text: string, partition = ""): Interpolation =>
   JSON.parse(deduxit.ordinary_interpolate(text, "classical", partition, "{}"));
 const sequent = (text: string): SequentForm =>
-  JSON.parse(deduxit.ordinary_start(text, "classical", "{}")).session.sequent;
+  JSON.parse(deduxit.start("ordinary", text, "classical", "{}")).session.sequent;
 
 describe("the translations", () => {
   it("are the ones deduxit offers, each into the logic deduxit names for it", () => {

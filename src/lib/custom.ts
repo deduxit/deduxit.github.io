@@ -79,7 +79,7 @@ export interface DeriveStep {
   readonly given: Readonly<Record<string, string>>;
 }
 
-/** What `rules_view` and the calls that change a session answer as the view. */
+/** What `view` with `rules` and the calls that change a session answer as the view. */
 export interface CustomView {
   readonly calculus: Described;
   /** The sequent derived. */
@@ -92,7 +92,7 @@ export interface CustomView {
   readonly inferences: readonly number[];
 }
 
-/** A session with its view, as `rules_start`, `rules_apply`, `rules_assume` and `rules_undo` answer. */
+/** A session with its view, as `start`, `apply` and `undo` with `rules` and `rules_assume` answer. */
 export interface CustomPlayed {
   readonly session: CustomSession;
   readonly view: CustomView;
@@ -106,7 +106,7 @@ export interface CustomOffered {
 }
 
 /**
- * A rule with whether its step is legal on the goal as it stands, as `rules_candidates` answers
+ * A rule with whether its step is legal on the goal as it stands, as `candidates` with `rules` answers
  * it: once per choice of members where it is legal (`needs` the names a value must be given
  * for), once with `at` empty and the `refusal` `rules_apply` would throw where it is not.
  */

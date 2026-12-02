@@ -145,7 +145,7 @@ describe("a modal sequent step by step", () => {
     ] as const) {
       const { statement, text: labelled } = root(text, system);
       const file = deduxit.modal_calculus(statement, "");
-      const played = JSON.parse(deduxit.rules_start(file, labelled, "[]", "{}")) as CustomPlayed;
+      const played = JSON.parse(deduxit.start("rules", labelled, file, "{}")) as CustomPlayed;
       expect(played.view.calculus.name).toBe(`G3${system}`);
       expect(played.view.goals).toHaveLength(1);
       // The session's sequent is the one decided, not a reading of the typed text.
