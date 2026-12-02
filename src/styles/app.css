@@ -747,10 +747,16 @@ svg.sign {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--spacing-3);
-  /* The toggles stand over its top and the bottom box over its bottom: its lines clear both. */
+  /* The toggles stand over its top and the bottom box over its bottom: its lines clear both.
+     Its top clears the toggles' measured height (`--size-toggles`), which counts the second row
+     they wrap to on a phone (ordinary logic's, modal logic's, lambda-terms'). */
   padding: calc(var(--size-toggle-box) + 2 * var(--size-inset))
     calc(var(--size-tools) + 2 * var(--size-inset))
     calc(var(--size-box) + 2 * var(--size-box-inset)) var(--spacing-4);
+  padding-top: max(
+    calc(var(--size-toggle-box) + 2 * var(--size-inset)),
+    calc(var(--size-toggles) + 2 * var(--size-inset))
+  );
   background: var(--color-paper);
 }
 /* Each part keeps its height: the page scrolls, never a part's own box. */

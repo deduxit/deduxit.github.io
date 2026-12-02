@@ -1,8 +1,83 @@
 // deduxit © Fabian Lukas Grubmüller 2026
 // Licensed under the EUPL
 
+import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { calculus, closeGoal, goalMenu, goto, newTab, proved, rule, start, tool } from "./prover";
+import {
+  addView,
+  calculus,
+  closeGoal,
+  goalMenu,
+  goto,
+  newTab,
+  proved,
+  rule,
+  start,
+  tool,
+} from "./prover";
+import { deduce } from "./states";
+
+/**
+ * How far the first line of the view in the drawing's place lies below the toggles over it, at
+ * each phone width: negative where the toggles cover it.
+ */
+async function belowToggles(page: Page) {
+  const gaps: Record<number, number> = {};
+  for (const width of [320, 375, 412]) {
+    await page.setViewportSize({ width, height: 812 });
+    // The toggles' height reaches the view through a ResizeObserver, a frame later.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    gaps[width] = await page.evaluate(() => {
+      const toggles = document.querySelector(".toggles-place")?.getBoundingClientRect();
+      const view = document.querySelector(".stage .method");
+      if (!toggles || !view?.firstElementChild) return Number.NaN;
+      view.scrollTop = 0;
+      return Math.round(view.firstElementChild.getBoundingClientRect().top - toggles.bottom);
+    });
+  }
+  return gaps;
+}
+
+test("the toggles leave the first line of a view in the drawing's place clear at a phone's width", async ({
+  page,
+}) => {
+  const clear = async (name: string) => {
+    for (const [width, gap] of Object.entries(await belowToggles(page))) {
+      expect.soft(gap, `${name} at ${width}`).toBeGreaterThanOrEqual(0);
+    }
+  };
+  // Ordinary logic: its method and its logic wrap to two rows.
+  await goto(page);
+  await calculus(page, ["Ordinary", "Natural deduction"]);
+  await deduce(page, "a ∧ b ⊢ b ∧ a");
+  await clear("natural deduction");
+  await newTab(page);
+  await calculus(page, ["Ordinary", "Sequent"]);
+  await page.getByRole("textbox", { name: "Sequent" }).fill("a -> b |- b -> a");
+  await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
+  await addView(page, "Truth table");
+  await expect(page.getByRole("img", { name: /^A countermodel of/ })).toBeVisible();
+  await clear("truth table");
+  await addView(page, "Tableau");
+  await expect(page.locator(".tb-end").first()).toBeVisible();
+  await clear("tableau");
+  // Modal logic: its system and its conditions.
+  await page.setViewportSize({ width: 412, height: 812 });
+  await calculus(page, ["Modal logic"]);
+  await page.getByRole("textbox", { name: "Sequent" }).fill("[]p -> [][]p");
+  await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
+  await expect(page.locator(".modal .countermodel-drawing svg")).toBeVisible();
+  await clear("modal logic");
+  // Lambda-terms: the typing and the calculus.
+  await page.setViewportSize({ width: 412, height: 812 });
+  await calculus(page, ["Lambda-terms"]);
+  await page.getByRole("textbox", { name: "Sequent" }).fill(String.raw`\x:a. x`);
+  await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
+  await expect(page.locator(".lambda .kw.ok", { hasText: "Well typed" })).toBeVisible();
+  await clear("lambda-terms");
+});
 
 test("a proof goes at a phone's width, and the page does not scroll sideways", async ({ page }) => {
   await start(page, "A * B |- B * A");

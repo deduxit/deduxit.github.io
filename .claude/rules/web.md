@@ -695,6 +695,14 @@ board and the guide disagree, the guide holds.
   the stage (`--size-bottom` less `--size-box-compact`, as the zoom's): reaching under them with
   a padding that kept clear of the box alone, it left its last row (About) behind the box at 375
   by 812 (`phone.spec.ts`, with the guide off and on).
+- **A view in the drawing's place (`.method`) starts below the toggles too**: its top padding is
+  the larger of one toggle row and `--size-toggles`. Padded for one row, it left its first lines
+  under the second row that ordinary logic's, modal logic's and lambda-terms' toggles wrap to on
+  a phone (natural deduction's intro at 375 by 812). It also clears a course pack problem's
+  `.calc-fixed` note, which stands in the toggles' place and is taller than one row at every
+  width. `phone.spec.ts` measures natural deduction, the truth table, the tableau, the modal
+  view and lambda-terms' view at 320, 375 and 412 (not modal logic's Countermodel tab, which the
+  same rule covers); a new kind of view belongs in that test.
 - **Keys** (`src/lib/keys.ts`, `keyAction`): the guide's table, a letter read by
   `KeyboardEvent.key`, nothing in a field (Escape leaves it), nothing with Alt (AltGr), nothing
   while composing; Settings' "Single keys" (`Settings.singleKeys`, on at first) turns off every
