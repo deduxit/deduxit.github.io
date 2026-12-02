@@ -681,7 +681,11 @@ board and the guide disagree, the guide holds.
   fresh page, which is what its callers mean.
 - **The new tab view starts below the toggles** (`--size-toggles`, the toggles' height that
   `TogglesPlace` measures onto `.stage-area`): ordinary logic's two rows of toggles covered the
-  first card on a phone.
+  first card on a phone. In a compact window it ends where the stage does, above the box and the
+  bar of views, and scrolls there, its padding clear of the notes that rise from the box over
+  the stage (`--size-bottom` less `--size-box-compact`, as the zoom's): reaching under them with
+  a padding that kept clear of the box alone, it left its last row (About) behind the box at 375
+  by 812 (`phone.spec.ts`, with the guide off and on).
 - **Keys** (`src/lib/keys.ts`, `keyAction`): the guide's table, a letter read by
   `KeyboardEvent.key`, nothing in a field (Escape leaves it), nothing with Alt (AltGr), nothing
   while composing; Settings' "Single keys" (`Settings.singleKeys`, on at first) turns off every

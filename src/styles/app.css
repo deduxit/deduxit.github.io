@@ -4108,8 +4108,14 @@ table.keys th {
     grid-template-columns: minmax(0, var(--size-logic)) minmax(0, var(--size-logic));
     gap: var(--spacing-2);
   }
+  /* The new tab view ends where the stage does, above the box and the bar of views, and scrolls
+     there, its padding clear of the notes that rise from the box over the stage's bottom (as the
+     zoom is): reaching under the box and the bar, with a padding that kept clear of the box
+     alone, it left its last row (About) behind the box. */
   .new-tab {
     justify-content: flex-start;
+    bottom: calc(var(--size-views) + var(--size-button) + 2 * var(--spacing-2));
+    padding-bottom: calc(var(--size-bottom) - var(--size-box-compact) + var(--spacing-5));
   }
   .settings-page {
     padding-inline: var(--spacing-4);

@@ -2,7 +2,7 @@
 // Licensed under the EUPL
 
 import { expect, test } from "./fixtures";
-import { calculus, closeGoal, goalMenu, newTab, proved, rule, start, tool } from "./prover";
+import { calculus, closeGoal, goalMenu, goto, newTab, proved, rule, start, tool } from "./prover";
 
 test("a proof goes at a phone's width, and the page does not scroll sideways", async ({ page }) => {
   await start(page, "A * B |- B * A");
@@ -17,6 +17,36 @@ test("a proof goes at a phone's width, and the page does not scroll sideways", a
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBe(0);
+});
+
+test("the new tab view scrolls above the bottom box, its last row clear of it and of the notes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await goto(page);
+  const view = page.locator(".new-tab");
+  const about = view.getByRole("button", { name: "About" });
+  const bottomOf = async (l: typeof view) => {
+    const r = await l.boundingBox();
+    return r ? r.y + r.height : Number.POSITIVE_INFINITY;
+  };
+  const box = (await page.locator(".bottom .box").boundingBox())?.y ?? 0;
+  const scrolled = () =>
+    view.evaluate((v) => {
+      v.scrollTop = v.scrollHeight;
+    });
+  // Scrolled to its end, About lies above the box, and the view itself ends above it.
+  await scrolled();
+  await expect.poll(() => bottomOf(about)).toBeLessThanOrEqual(box);
+  expect(await bottomOf(view)).toBeLessThanOrEqual(box);
+  // With the guide on, its examples rise from the box over the stage: About stays clear of them.
+  await page.getByRole("button", { name: "Guide" }).click();
+  const notes = page.locator(".bottom .notes");
+  await expect(notes.getByRole("button").first()).toBeVisible();
+  await scrolled();
+  await expect
+    .poll(async () => bottomOf(about))
+    .toBeLessThanOrEqual((await notes.boundingBox())?.y ?? 0);
 });
 
 test("Settings links the privacy page at a phone's width", async ({ page }) => {
