@@ -55,3 +55,12 @@ never through `specialArgs`. The scheme is the author's learning sites'
   `@types/node` stays on the major of the Node.js it runs on (24, `engines.node`);
   `@playwright/test` equals nixpkgs' `playwright-driver` (the `playwright-version` check
   fails, naming the fix, when a bump moves one).
+- **`astro` moves with `vite`'s `rolldown`**: astro 7.4.13 wants `rolldown` ~1.3, while
+  vite 8.3.8 pins ~1.2, so npm nests a second bundler under astro. astro stays on 7.4.12
+  (2026-12-03) until vite 8.4 (which takes ~1.3) passes the age gate (about
+  2026-12-10); then both move together. Look in the lock for a
+  `node_modules/astro/node_modules/rolldown` entry after any astro bump.
+- **`npm update` without names is not safe here**: on 2026-12-03 it hoisted
+  `playwright-core` 1.65.1 beside `@playwright/test`'s own 1.64.1 and split
+  `vscode-languageserver` into two copies. Update the transitive packages by name
+  (`npm update --package-lock-only NAME…`), leaving out those that would split.
