@@ -7,11 +7,16 @@
 // shell) a fresh `astro build`. The browsers are nixpkgs'
 // (PLAYWRIGHT_BROWSERS_PATH), so only Chromium is configured: at a desktop's
 // width, and at a phone's for tests/phone.spec.ts. E2E_PORT moves the server,
-// so that two workspaces can run their tests side by side.
+// so that two workspaces can run their tests side by side. E2E_DEV=1 runs the
+// suite against `astro dev` instead, whose Solid prints its dev diagnostics,
+// which the production build drops: tests/fixtures.ts writes each one to
+// test-results/solid-diagnostics.jsonl. Some tests fail there by design (the
+// service worker, the built files, the policy's hashes).
 import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env["E2E_PORT"] ?? 8790);
 const site = process.env["SITE_DIR"];
+const dev = process.env["E2E_DEV"] === "1";
 
 export default defineConfig({
   testDir: "tests",
@@ -40,9 +45,13 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: site
-      ? `node tests/serve.ts ${site} ${port}`
-      : `npm run build && node tests/serve.ts dist ${port}`,
+    command: dev
+      ? // --ignore-lock keeps it in the foreground, where Playwright stops it;
+        // run by an AI agent, astro dev would otherwise start in the background.
+        `npm run dev -- --ignore-lock --host 127.0.0.1 --port ${port}`
+      : site
+        ? `node tests/serve.ts ${site} ${port}`
+        : `npm run build && node tests/serve.ts dist ${port}`,
     url: `http://127.0.0.1:${port}/`,
     reuseExistingServer: !process.env["CI"],
     timeout: 120_000,
