@@ -11,9 +11,9 @@ paths:
 
 # The site's code
 
-Versions are newer than most training data: Astro 7.3, Vite 8, TypeScript 6, Tailwind 4.3,
-Solid 1.9, Vitest 5, Playwright 1.63, Biome 2.5 (package-lock.json and deduxit's nixpkgs,
-2026-10-19). Check an API in `node_modules/<pkg>/**/*.d.ts` before using it from memory.
+Versions are newer than most training data: Astro 7.4, Vite 8.4, TypeScript 6, Tailwind 4.3,
+Solid 2.0 (`island.md`), Vitest 5, Playwright 1.64, Biome 2.6 (package-lock.json and deduxit's
+nixpkgs, 2026-12-03). Check an API in `node_modules/<pkg>/**/*.d.ts` before using it from memory.
 deduxit's own calls are in `.cache/deduxit-web/deduxit_web.d.ts`, and their documents in
 deduxit's `plan/web/README.md` ("The bindings' API"); `src/lib/deduxit.ts` types the parts
 the page reads.
@@ -92,7 +92,7 @@ the page reads.
   `Panels.tsx`), not a tool of its own. It is read by the suite's own call
   (`Suite.term`: `term`, `ordinary_term`), keyed on the session document so that a changed proof
   is read again; the judgement shows only while the term read is the current proof's
-  (`term.loading`: Solid's resource keeps its last value while it reads again), and "copied"
+  (`asked` in `asked.tsx` keeps the last answer while the next is asked), and "copied"
   only while the judgement copied is the one shown. deduxit answers a proof without a term with
   `{"error": …}`, not a throw; the item is then off and words its `details.reason` (`noTerm` in
   `words.ts`). A new suite with terms is its `term` in the registry, nothing in the menu.
@@ -285,8 +285,9 @@ the page reads.
     without moving selects it. The places are the editor's own (`layout` as deduxit draws:
     rows top to bottom from the model's world in modal logic, bottom to top by height in
     ordinary logic), kept across edits and laid out afresh only when the number of worlds
-    changes from outside: an addition or removal changes the places and the model in one
-    `batch`, or the effect that lays out a model from outside sees them disagree.
+    changes from outside: an addition or removal changes the places and the model in the same
+    frame, whose writes land together, or the effect that lays out a model from outside sees
+    them disagree.
   - A removal renumbers the world checked at with the worlds (`onWorld`), or sets every world
     when it is that one, and hands the focus to the world selected next (its button may go
     with the second-to-last world). An answer is dropped when the model or the world checked
@@ -1574,10 +1575,10 @@ board and the guide disagree, the guide holds.
   the world's transform follows the camera, and a glide may be under way; measured at the
   camera's scale, a fitted goal's buttons on a phone lay 30 to 90 pixels off
   their formulas. The sizes a button must reach on the screen still come from `camera().k`.
-- **The world's transform is a render effect** (`createRenderEffect` in `Stage.tsx`): Solid
-  1.x runs the effects of one change in the order of the signal's readers, and an effect that
-  ran is put last among them, so an overlay's effect, which reads the goal's place on the
-  screen, came to run before the transform's and trailed the goal by a move during a drag. A
+- **The world's transform is a render effect** (`createRenderEffect` in `Stage.tsx`): an
+  overlay's effect, which reads the goal's place on the screen, must run after the transform
+  that moves it, or it trails the goal by a move during a drag (Solid 1.x ran the effects of
+  one change in the order of the signal's readers and put one that ran last among them). A
   render effect runs before every effect. `phone.spec.ts` checks after each move of a drag
   that the goal's line stands right over the goal.
 - In the dev shell, `e2e` drops the host's `LD_LIBRARY_PATH`, which breaks nixpkgs'

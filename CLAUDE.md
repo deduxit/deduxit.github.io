@@ -72,7 +72,7 @@ setup follow the author's site `~/Projects/own/website-learn`.
 - `up`: update the flake inputs and commit `flake.lock` with jj. An update moves every
   ecosystem (npm, the flake inputs, the actions) to its latest release at least fourteen
   days old, verified by `nix flake check` before it is committed, each lock a commit of its
-  own; Solid 2.0 waits for the stack specification's two conditions.
+  own.
 - On this machine, builds, tests and Playwright run in a capped scope
   (`systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 taskset -c … `) on the
   cores the session is given, and `nix flake check` or `nix build` under

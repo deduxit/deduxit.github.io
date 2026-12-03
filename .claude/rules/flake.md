@@ -48,18 +48,29 @@ never through `specialArgs`. The scheme is the author's learning sites'
   bypassed only with the author's agreement. `solid-js` 1.9.17 was taken past the gate for
   its seroval fix; 1.9.18, taken on 2026-11-14, passed it normally. `@playwright/test` 1.64.1 was taken
   past it on 2026-10-22, at eight days, with the author's agreement: deduxit's nixpkgs
-  moved `playwright-driver` to it, and the two must be equal. Install such a version with
-  `npm install --package-lock-only --min-release-age=0 PACKAGE@VERSION`, one package alone.
+  moved `playwright-driver` to it, and the two must be equal. The port to Solid 2.0
+  (2026-12-03, the author's agreement) took past it `astro` 7.4.14, `@astrojs/solid-js` 8.0.0,
+  `solid-js` 2.0.4, `@solidjs/web` 2.0.4 (the integration's second peer) and `vite` 8.4.1 (the
+  integration wants ^8.4.0), with what their ranges require and nothing more. Install such a
+  version with `npm install --package-lock-only --min-release-age=0 PACKAGE@VERSION`, one package
+  alone where npm allows it.
+  - `--min-release-age=0` lifts the gate for every package the install resolves, so a transitive
+    package any range still allows older comes in younger than the gate. Compare the lock
+    before and after, and take each such one back to its newest gated version: install it by
+    name at that version (`npm install --package-lock-only seroval@1.8.2`), then uninstall it
+    by name, which leaves the version in place for the packages that need it.
+  - Packages that are each other's peers (a framework and its integration) cannot move one at a
+    time: npm refuses the first. Uninstall the old ones by name, then install the new ones in
+    one command.
 - **Pins that are not "latest" on purpose**: `typescript` stays on 6 (until 7.1 ships an
-  API `astro check` can use); `solid-js` stays on 1.x until the port to Solid 2.0;
+  API `astro check` can use);
   `@types/node` stays on the major of the Node.js it runs on (24, `engines.node`);
   `@playwright/test` equals nixpkgs' `playwright-driver` (the `playwright-version` check
   fails, naming the fix, when a bump moves one).
-- **`astro` moves with `vite`'s `rolldown`**: astro 7.4.13 wants `rolldown` ~1.3, while
-  vite 8.3.8 pins ~1.2, so npm nests a second bundler under astro. astro stays on 7.4.12
-  (2026-12-03) until vite 8.4 (which takes ~1.3) passes the age gate (about
-  2026-12-10); then both move together. Look in the lock for a
-  `node_modules/astro/node_modules/rolldown` entry after any astro bump.
+- **`astro` moves with `vite`'s `rolldown`**: astro pins a `rolldown` range of its own beside
+  vite's (astro 7.4.14 and vite 8.4.1 both take ~1.3); where they differ, npm nests a second
+  bundler under astro. Look in the lock for a `node_modules/astro/node_modules/rolldown` entry
+  after any astro or vite bump, and move the two together.
 - **`npm update` without names is not safe here**: on 2026-12-03 it hoisted
   `playwright-core` 1.65.1 beside `@playwright/test`'s own 1.64.1 and split
   `vscode-languageserver` into two copies. Update the transitive packages by name
