@@ -135,3 +135,20 @@ test("a sequent that is not valid has no interpolant, and shows its countermodel
   );
   await expect(view.getByRole("img", { name: /^A countermodel of/ })).toBeVisible();
 });
+
+test("a new sequent starts the interpolant from Craig's split again", async ({ page }) => {
+  await ordinary(page, "Classical", "a /\\ b |- b \\/ c");
+  const view = await sheet(page, "Interpolant");
+  await view.getByRole("button", { name: "Part 2 b ∨ c" }).click();
+  await expect(view.getByRole("button", { name: "Part 1 b ∨ c" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("textbox", { name: "Sequent" }).fill("a /\\ b |- b");
+  await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
+  await view.getByRole("button", { name: /Update|Start again/ }).click();
+  await expect(view.getByRole("button", { name: "Part 1 a ∧ b" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});

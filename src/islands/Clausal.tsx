@@ -9,7 +9,7 @@
  * and drawn as a graph, the two in step: a clause chosen in one is chosen in the other.
  */
 
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onFlush, Show, untrack } from "solid-js";
 import { asked, waiting } from "./asked";
 import {
   allClauses,
@@ -289,7 +289,7 @@ function ByHand(props: { text: string; keep: string; prover: Prover; ui: Ui }) {
   let section!: HTMLElement;
   /** Puts the focus on a control of the sheet once Solid has drawn the change. */
   const focusOn = (selector: string) =>
-    queueMicrotask(() => section.querySelector<HTMLElement>(selector)?.focus());
+    onFlush(() => section.querySelector<HTMLElement>(selector)?.focus());
   const choose = (k: number) => {
     setSaid("");
     const now = chosen();

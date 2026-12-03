@@ -6,17 +6,19 @@
  * page renders, and a rule drawn as its schema (a rule label's hint).
  */
 
-import { For } from "solid-js";
+import { createEffect, For } from "solid-js";
 import { type Rule, written } from "../lib/content";
 
 /** A written text of the page, by its template's name. */
 export function Written(props: { name: string; class?: string }) {
-  return (
-    <div
-      class={`written ${props.class ?? ""}`}
-      ref={(el) => queueMicrotask(() => el.replaceChildren(written(props.name)))}
-    />
+  let el!: HTMLDivElement;
+  createEffect(
+    () => props.name,
+    (name) => {
+      el.replaceChildren(written(name));
+    },
   );
+  return <div ref={el} class={`written ${props.class ?? ""}`} />;
 }
 
 /** A rule drawn as its schema: the premises over a bar over the conclusion, its name beside the bar. */

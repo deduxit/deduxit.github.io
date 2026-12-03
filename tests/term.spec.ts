@@ -75,3 +75,20 @@ test("a finished proof without a λ-term says why", async ({ page }) => {
   await expect(judgementOf(page)).toHaveCount(0);
   await expect(tool(page, "Copy as text")).toBeDisabled();
 });
+
+test("a λ-term view out of date still shows the term it read", async ({ page }) => {
+  await goto(page);
+  await calculus(page, ["Ordinary", "Intuitionistic"]);
+  await page.getByRole("textbox", { name: "Sequent" }).fill("|- a -> a");
+  await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
+  await closeAll(page);
+  await addView(page, "λ-term");
+  const judgement = "⊢ λx. x : a → a";
+  await expect(judgementOf(page)).toHaveText(judgement);
+  // A new sequent leaves the view out of date, still showing the term it had.
+  await page.getByRole("textbox", { name: "Sequent" }).fill("|- b -> b");
+  await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
+  const view = page.getByRole("region", { name: "λ-term" });
+  await expect(view.getByRole("status")).toContainText("Out of date.");
+  await expect(judgementOf(page)).toHaveText(judgement);
+});

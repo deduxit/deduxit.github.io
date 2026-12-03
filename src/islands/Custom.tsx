@@ -141,13 +141,11 @@ function Building(props: { prover: Prover; name: string }) {
   const goals = () => view()?.goals ?? [];
   /** The goal chosen, by its id: the one a step opened or a press chose, else the first open one. */
   const goal = () => goals().find((g) => g.goal === work()?.goal) ?? goals()[0];
-  const [giving, setGiving] = createSignal<Giving | null>(null);
-  createEffect(
-    () => work()?.session,
-    () => {
-      setGiving(null);
-    },
-  );
+  /** The step whose values are being given, or null; a step taken or undone closes it. */
+  const [giving, setGiving] = createSignal<Giving | null>(() => {
+    void work()?.session;
+    return null;
+  });
 
   const drawing = asked(
     () => work()?.session ?? undefined,

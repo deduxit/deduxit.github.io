@@ -8,7 +8,7 @@
  */
 
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { asked, waiting } from "./asked";
 import { type Failure, failure as failureOf } from "../lib/deduxit";
 import { formulaTexts, type SequentForm } from "../lib/ordinary";
@@ -76,15 +76,14 @@ export function InterpolantPanel(props: {
     text: props.sequent.text,
     form: props.sequent.form as SequentForm,
   });
-  /** The first part chosen, or null for Craig's split, the formulas left of ⊢. */
-  const [chosen, setChosen] = createSignal<Partition | null>(null);
-  createEffect(
-    () => props.sequent.text,
-    () => {
-      setChosen(null);
-    },
-    { defer: true },
-  );
+  /**
+   * The first part chosen, or null for Craig's split, the formulas left of ⊢: a new sequent
+   * starts from Craig's split again.
+   */
+  const [chosen, setChosen] = createSignal<Partition | null>(() => {
+    void props.sequent.text;
+    return null;
+  });
   const partition = (): Partition | undefined => {
     const s = sequent();
     return s ? (chosen() ?? hypotheses(s.form)) : undefined;

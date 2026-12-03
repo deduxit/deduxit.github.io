@@ -9,7 +9,7 @@
  */
 
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { engineLabel, engineOf, engineTip } from "../lib/engines";
 import type { Outcome } from "../lib/deduxit";
 import type { Said } from "../lib/words";
@@ -172,16 +172,6 @@ export function RulePopover(props: {
       buttons[next]?.focus();
     }
   };
-  // The card stands over its rule's button.
-  const placed = (card: HTMLDivElement) => {
-    queueMicrotask(() => {
-      const k = carded();
-      const button = k === null ? null : row?.querySelectorAll<HTMLElement>("button.rule")[k];
-      if (button) card.style.left = `${button.offsetLeft}px`;
-      const top = card.closest(".stage")?.getBoundingClientRect().top ?? 0;
-      if (card.getBoundingClientRect().top < top) card.dataset["below"] = "";
-    });
-  };
   return (
     <div class="cluster pop rules-pop" ref={props.ref} role="dialog" aria-label="Rules">
       <Show
@@ -238,17 +228,28 @@ export function RulePopover(props: {
             </fieldset>
             <Show when={props.witness}>{(box) => <Witness box={box()} />}</Show>
             <Show when={carded() !== null ? offered()[carded() as number] : undefined}>
-              {(rule) => (
-                <div
-                  class="rule-card"
-                  role={told() === null ? "tooltip" : "note"}
-                  ref={placed}
-                  data-told={told() === null ? undefined : ""}
-                >
-                  <RuleDrawn rule={rule().rule} />
-                  <Show when={rule().refused}>{(why) => <Reason said={why()} />}</Show>
-                </div>
-              )}
+              {(rule) => {
+                let card!: HTMLDivElement;
+                // The card stands over its rule's button, once both are drawn.
+                createEffect(carded, (k) => {
+                  const button =
+                    k === null ? null : row?.querySelectorAll<HTMLElement>("button.rule")[k];
+                  if (button) card.style.left = `${button.offsetLeft}px`;
+                  const top = card.closest(".stage")?.getBoundingClientRect().top ?? 0;
+                  if (card.getBoundingClientRect().top < top) card.dataset["below"] = "";
+                });
+                return (
+                  <div
+                    ref={card}
+                    class="rule-card"
+                    role={told() === null ? "tooltip" : "note"}
+                    data-told={told() === null ? undefined : ""}
+                  >
+                    <RuleDrawn rule={rule().rule} />
+                    <Show when={rule().refused}>{(why) => <Reason said={why()} />}</Show>
+                  </div>
+                );
+              }}
             </Show>
           </Show>
         )}

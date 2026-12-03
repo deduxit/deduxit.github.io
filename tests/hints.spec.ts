@@ -104,3 +104,26 @@ test("an ordinary sequent's labels show LJ's rules", async ({ page }) => {
     hint(page).getByRole("img", { name: "→L: from Γ ⊢ A and Δ, B ⊢ C to Γ, Δ, A → B ⊢ C" }),
   ).toBeVisible();
 });
+
+test("a rule's card stands over its own button as the pointer moves along the row", async ({
+  page,
+}) => {
+  await goto(page);
+  await calculus(page, ["Ordinary", "Classical"]);
+  await page.getByRole("textbox", { name: "Sequent" }).fill("a /\\ b |- b /\\ a");
+  await page.getByRole("textbox", { name: "Sequent" }).press("Enter");
+  await page.getByRole("button", { name: /^a ∧ b, formula/ }).click();
+  const rules = page.getByRole("dialog", { name: "Rules" });
+  for (const name of ["WL", "∧L"]) {
+    const button = rules.getByRole("button", { name, exact: true });
+    await button.hover();
+    const card = page.locator(".rule-card");
+    await expect(card).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [b, c] = await Promise.all([button.boundingBox(), card.boundingBox()]);
+        return Math.round((c?.x ?? 0) - (b?.x ?? 0));
+      })
+      .toBe(0);
+  }
+});

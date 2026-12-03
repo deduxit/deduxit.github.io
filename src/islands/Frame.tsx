@@ -11,7 +11,7 @@
  */
 
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, For, onFlush, onSettled, Show } from "solid-js";
 import type { Sample } from "../lib/content";
 import { KEY_NAMES, type KeyAction, SHORTCUTS } from "../lib/keys";
 import { lambdaState, prettyLambda } from "../lib/lambda";
@@ -1461,9 +1461,7 @@ export function NewTab(props: {
                 if (!p) return;
                 if (!sameCalculus(p.calculus, logic.start) && !chosen(logic.start))
                   void props.prover.setCalculus(p.id, logic.start);
-                queueMicrotask(() =>
-                  document.querySelector<HTMLInputElement>(".box .field")?.focus(),
-                );
+                onFlush(() => document.querySelector<HTMLInputElement>(".box .field")?.focus());
               }}
             >
               <span class="logic-sign m" aria-hidden="true">

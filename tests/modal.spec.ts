@@ -185,3 +185,18 @@ test("Export writes a valid sequent's derivation, and draws a countermodel where
   await exportEntry(page, "This proof");
   await expect(panel.locator(".ex-link")).toContainText("u=modal&m=K");
 });
+
+test("a step undone closes the form that asks a rule's values", async ({ page }) => {
+  await modalTab(page, "T");
+  await decide(page, "[]p |- p");
+  await tool(page, "Prove step by step").click();
+  await customStep(page, "Ref");
+  const form = page.getByRole("form", { name: /^Give what Ref needs/ });
+  await form.getByRole("textbox").first().fill("w0");
+  await form.getByRole("button", { name: "Apply Ref" }).click();
+  await customStep(page, "Ref");
+  await expect(form).toBeVisible();
+  await tool(page, "Undo").click();
+  await expect(form).toBeHidden();
+  await expect(page.locator(".custom-drawing svg title")).toHaveText("w0 : □p ⊢ w0 : p");
+});

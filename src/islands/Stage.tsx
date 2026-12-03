@@ -374,7 +374,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
           }
           setDrawn((n) => n + 1);
           if (hadFocus && !net) {
-            queueMicrotask(() =>
+            onFlush(() =>
               stage
                 .querySelector<HTMLButtonElement>(".fb[data-active]")
                 ?.focus({ preventScroll: true }),
@@ -800,7 +800,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     const k = Math.max(fit, floor());
     if (k > fit) {
       move({ k, x: (W - w * k) / 2, y: top });
-      queueMicrotask(() => bringIntoView(false));
+      onFlush(() => bringIntoView(false));
     } else {
       move({ k, x: (W - w * k) / 2, y: Math.max(top, top + (H - top - bottom - h * k) / 2) });
     }
@@ -859,10 +859,10 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     move({ k, x: to.x - ((from.x - c.x) * k) / c.k, y: to.y - ((from.y - c.y) * k) / c.k }, false);
   }
 
-  // A render effect runs before every effect of the same change, so the dock, the buttons and
-  // the reasons, which read the drawing's place on the screen, read it moved. As an effect of
-  // its own it could run after them: Solid puts an effect that ran last among a signal's
-  // readers, and the dock trailed the goal by a move during a drag.
+  // A render effect runs in the render phase, before every effect of the same change, so the
+  // dock, the buttons and the reasons, which read the drawing's place on the screen, read it
+  // moved. As an effect among theirs it could run after them, and the dock trailed the goal by
+  // a move during a drag.
   createRenderEffect(camera, (c) => {
     if (!world) return;
     world.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.k})`;
@@ -896,9 +896,6 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     el.style.left = `${Math.max(gap, Math.min(left, s.width - el.offsetWidth - gap))}px`;
     el.style.top = `${Math.max(gap, Math.min(top, s.height - el.offsetHeight - gap))}px`;
   }
-
-  /** Places the overlays again once one that just opened is in the document and has its size. */
-  const placeSoon = () => queueMicrotask(() => setDrawn((n) => n + 1));
 
   // The rule popover over its formula, the goal's menu over its ⊢, the premises of a split or a
   // cut over its goal (the cut's box over them), the witness's box under the goal's row.
@@ -1130,7 +1127,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
       return;
     }
     // The first rule that applies takes the focus; where none does, the first, whose card says why.
-    queueMicrotask(() =>
+    onFlush(() =>
       (
         popover?.querySelector<HTMLButtonElement>("button.rule:not([aria-disabled])") ??
         popover?.querySelector<HTMLButtonElement>("button.rule")
@@ -1149,7 +1146,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
       setUi((s) => {
         s.witnessing = { goal: spot.goal, position: spot.position, rule: rule.rule };
       });
-      queueMicrotask(() => popover?.querySelector<HTMLInputElement>(".witness input")?.focus());
+      onFlush(() => popover?.querySelector<HTMLInputElement>(".witness input")?.focus());
       return;
     }
     setUi((s) => {
@@ -1174,7 +1171,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
           if (s.split) s.split = { ...s.split, own: own.own };
         });
       // The apply button takes the focus: a chip with the focus ring looked moved already.
-      queueMicrotask(() =>
+      onFlush(() =>
         premisesEl?.querySelector<HTMLButtonElement>(".apply-step")?.focus({ preventScroll: true }),
       );
       return;
@@ -1242,7 +1239,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
       if (goal === undefined || goal === before) return;
       setCutText("");
       setCutSaid(null);
-      queueMicrotask(() => popover?.querySelector<HTMLInputElement>("input")?.focus());
+      onFlush(() => popover?.querySelector<HTMLInputElement>("input")?.focus());
     },
   );
 
@@ -1721,9 +1718,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                       s.witnessing = null;
                     });
                     if (!open)
-                      queueMicrotask(() =>
-                        menuEl?.querySelector<HTMLButtonElement>("button")?.focus(),
-                      );
+                      onFlush(() => menuEl?.querySelector<HTMLButtonElement>("button")?.focus());
                   }}
                 />
               </>
@@ -1968,7 +1963,6 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
             <GoalMenu
               ref={(el) => {
                 menuEl = el;
-                placeSoon();
               }}
               apart={apart() ?? []}
               canBack={dead(goal()) && props.prover.rootMarked(proof()?.id ?? "") !== "none"}
@@ -2016,7 +2010,6 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
         <RulePopover
           ref={(el) => {
             popover = el;
-            placeSoon();
           }}
           formula={(() => {
             const formula = formulasOf(ui.selected?.goal ?? 0)[ui.selected?.position ?? 0];
@@ -2060,7 +2053,6 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                 <PremisesView
                   ref={(el) => {
                     premisesEl = el;
-                    placeSoon();
                   }}
                   rule={ui.split?.rule ?? "cut"}
                   chips={chips()}
@@ -2085,7 +2077,6 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
           class="cluster pop cut-box"
           ref={(el) => {
             popover = el;
-            placeSoon();
           }}
           role="dialog"
           aria-label="Cut"

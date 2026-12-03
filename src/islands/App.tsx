@@ -336,7 +336,7 @@ export default function App(props: {
       s.tab = "tree";
       s.packPage = false;
     });
-    queueMicrotask(() => document.querySelector<HTMLInputElement>(".box .field")?.focus());
+    onFlush(() => document.querySelector<HTMLInputElement>(".box .field")?.focus());
   };
 
   /** Opens a file chosen or dropped: a hand-in, a session, a sequent; the notice names the file. */

@@ -11,7 +11,8 @@
  */
 
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
+import { asked } from "./asked";
 import { type Failure, failure as failureOf } from "../lib/deduxit";
 import {
   addElement,
@@ -97,33 +98,32 @@ export function structureWords(evaluated: Evaluated): string {
 /** The countermodel view of a first-order sequent: the structure, and the sequent's values in it. */
 export function StructureView(props: { prover: Prover; ui: Ui }) {
   const shown = () => shownIn(props.ui, props.prover.store.active ?? undefined);
-  const [answer, setAnswer] = createSignal<Answer | null>(null);
   // deduxit checks the structure at once after every change; an answer for a structure changed
   // since is dropped.
-  createEffect(
-    () => shown()?.now,
-    (now) =>
-      untrack(() => {
-        const c = shown();
-        if (!c || !now) return;
-        void (async () => {
-          const json = structureJson(now);
-          let found: Answer;
-          try {
-            found = {
-              evaluated: await props.prover.api.ordinary.structure(json, c.sequent, c.logic, "{}"),
-            };
-          } catch (thrown) {
-            found = { failure: failureOf(thrown) };
-          }
-          const latest = shown()?.now;
-          if (latest && structureJson(latest) === json) {
-            setAnswer(found);
-            setLastEvaluated("evaluated" in found ? found.evaluated : null);
-          }
-        })();
-      }),
+  const answer = asked(
+    () => {
+      const c = shown();
+      return c?.now ? ([c, c.now] as const) : undefined;
+    },
+    async ([c, now]): Promise<Answer> => {
+      try {
+        return {
+          evaluated: await props.prover.api.ordinary.structure(
+            structureJson(now),
+            c.sequent,
+            c.logic,
+            "{}",
+          ),
+        };
+      } catch (thrown) {
+        return { failure: failureOf(thrown) };
+      }
+    },
   );
+  // The stage's words read the last check.
+  createEffect(answer, (a) => {
+    if (a) setLastEvaluated("evaluated" in a ? a.evaluated : null);
+  });
   const evaluated = () => {
     const a = answer();
     return a && "evaluated" in a ? a.evaluated : null;

@@ -9,7 +9,7 @@
  */
 
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show, snapshot } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, snapshot } from "solid-js";
 import { asked, waiting } from "./asked";
 import { failure, type Failure } from "../lib/deduxit";
 import { ONE_WORLD } from "../lib/kripke";
@@ -717,21 +717,15 @@ export function TermView(props: { prover: Prover; ui: Ui; proof: Proof; stale: b
     },
   );
   // The term shown while the view is out of date is the one read before the proof changed.
-  const [kept, setKept] = createSignal<string | null>(null);
-  const [problem, setProblem] = createSignal<Failure | null>(null);
-  createEffect(
-    () => [term(), props.stale] as const,
-    ([t, stale]) => {
-      if (stale || !t) return;
-      if ("error" in t) {
-        setProblem(t.error ?? null);
-        setKept(null);
-      } else {
-        setProblem(null);
-        setKept(t.judgement);
-      }
-    },
-  );
+  const read = createMemo((before?: { kept: string | null; problem: Failure | null }) => {
+    const t = term();
+    if (props.stale || !t) return before ?? { kept: null, problem: null };
+    return "error" in t
+      ? { kept: null, problem: t.error ?? null }
+      : { kept: t.judgement, problem: null };
+  });
+  const kept = () => read().kept;
+  const problem = () => read().problem;
   // The tools' Copy reads the term of the proof shown, which may change under the same view.
   createEffect(
     () => props.proof.id,

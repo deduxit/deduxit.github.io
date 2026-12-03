@@ -51,15 +51,20 @@ Each habit → the 2.0 way.
   give applies a block body. `{ defer: true }` skips the first run. Effects never compare: the
   apply runs whenever the compute does, so read a memo in the compute to skip equal values.
 - **An effect that copies one value into another** → `createMemo`, or a writable derived
-  signal `createSignal(() => props.initial)`.
+  signal `createSignal(() => props.initial)`. Both get their last value as an argument: a
+  memo that keeps it while its source is out of date (the λ-term view), a signal that resets
+  to a start when a source changes and keeps what was set otherwise (the interpolant's
+  partition, the Kripke editor's places).
 - **`onMount` and `onCleanup` in it** → `onSettled(() => { setup; return cleanup; })`.
   `onCleanup` stays for a computation's own cleanup and a component body; inside `onSettled`
   or a ref callback it throws (`CLEANUP_IN_FORBIDDEN_SCOPE`).
 - **Reading right after writing** → compute the value first, or do the whole change in one
   draft (`setStore((s) => { s.list.push(p); s.active = p.id; })`); work that needs the DOM or
   the store as changed goes in `onFlush` (from a handler or an effect's apply) or an unowned
-  `onSettled` (from a handler). Two writes of one field in a frame land as the last: where the
-  value between matters (the tour closed, then started afresh), put the second in `onFlush`.
+  `onSettled` (from a handler). Never `queueMicrotask` or `setTimeout(0)` to wait for the
+  render: the flush is a microtask too, and theirs may run first. Two writes of one field in a
+  frame land as the last: where the value between matters (the tour closed, then started
+  afresh), put the second in `onFlush`.
 - **`batch`** → nothing: a frame's writes land together. `flush()` applies them now. It is for
   imperative code that must read what it, or its caller, just wrote: the prover's guarded
   actions (`guard` in `state.tsx`), the workspace's queued calls (`work`), a pack's arrival.
@@ -81,7 +86,9 @@ Each habit → the 2.0 way.
 - **`Ctx.Provider`** → `<Ctx value={…}>`; `createContext<T>()` throws without one.
 - **`use:` directives, `ref` callbacks with cleanup** → a ref runs unowned, before the element
   is in the document. Set an element up in `onSettled` in the component body (`let el!` and
-  `ref={el}`), returning its cleanup; or a factory whose setup half runs owned.
+  `ref={el}`), returning its cleanup; or a factory whose setup half runs owned. An element
+  placed by what is around it (an overlay by its anchor) is placed in an effect's apply, whose
+  compute reads what decides the place.
 - **Attributes** → HTML's lowercase names (`tabindex`, `maxlength`); `class`, which takes a
   string, an object or an array (no `classList`); `onClick` and the other camelCase handlers
   (no `on:`, `oncapture:`, `attr:`, `bool:`). A boolean is an attribute present or absent, so
