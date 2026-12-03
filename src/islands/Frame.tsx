@@ -94,6 +94,10 @@ export function tone(proof: Proof): "ok" | "bad" | "warn" | "open" | "none" {
     const verdict = proof.modal.outcome?.verdict;
     return verdict === "valid" ? "ok" : verdict === "not_valid" ? "bad" : verdict ? "warn" : "none";
   }
+  if (proof.custom) {
+    const view = proof.custom.view;
+    return !view ? "none" : view.finished ? "ok" : "open";
+  }
   if (!proof.view) return "none";
   if (proof.view.finished) return "ok";
   if (proof.verdict?.tone === "bad") return "bad";
@@ -142,13 +146,17 @@ const inSigns = (proof: Proof): string =>
         ? pretty(proof.input)
         : proof.input;
 
+/** How many goals of a proof are open: a rule file's derivation's, or the proof's. */
+export const openGoals = (proof: Proof | undefined): number =>
+  (proof?.custom ? proof.custom.view?.goals.length : proof?.view?.goals.length) ?? 0;
+
 /** A proof's state in words, for its chip's and its cell's names. */
 function stateWords(proof: Proof): string {
   const t = tone(proof);
   if (t === "ok") return "proved";
   if (t === "bad") return "refuted";
   if (t === "warn") return "unknown";
-  const open = proof.view?.goals.length ?? 0;
+  const open = openGoals(proof);
   if (t === "open") return `${open} ${open === 1 ? "goal" : "goals"} open`;
   return "not started";
 }
@@ -491,7 +499,7 @@ export function Rail(props: { prover: Prover; ui: Ui }) {
     ui.menu !== "settings" &&
     (cell.view === "graph" || props.prover.store.active === cell.proof);
   const count = (p: Proof | undefined) => {
-    const n = p?.view?.goals.length ?? 0;
+    const n = openGoals(p);
     return n > 9 ? "9+" : String(n);
   };
   const proofOf = (cell: Cell) => props.prover.store.proofs.find((q) => q.id === cell.proof);

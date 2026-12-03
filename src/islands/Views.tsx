@@ -35,7 +35,7 @@ import {
 import { displayed, noTerm } from "../lib/words";
 import { ModelFigure } from "./Countermodel";
 import { startPresses } from "./HandTableau";
-import { cellName, netReady, started, tabText, tone } from "./Frame";
+import { cellName, netReady, openGoals, started, tabText, tone } from "./Frame";
 import { Sign } from "./Signs";
 import type { Proof, Prover } from "./state";
 import { answered, failureIn, given, Refused, Verdict } from "./Transforms";
@@ -797,7 +797,7 @@ function proofState(p: Proof): { state: string; bad: boolean } {
   if (t === "ok") return { state: "proved", bad: false };
   if (t === "bad") return { state: "no proof", bad: true };
   if (t === "warn") return { state: "unknown", bad: false };
-  const n = p.view?.goals.length ?? 0;
+  const n = openGoals(p);
   return { state: `${n} ${n === 1 ? "goal" : "goals"} open`, bad: false };
 }
 

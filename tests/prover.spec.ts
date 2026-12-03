@@ -521,6 +521,24 @@ test("a link to a sequent in a rule file deduxit ships starts its derivation", a
   );
 });
 
+test("a rule-file proof's chip and cell say its open goals, then that it is proved", async ({
+  page,
+}) => {
+  await page.goto("/#v=2&u=rules&m=LJ&s=a+%E2%8A%A2+a");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Open goal 1 of 1 in LJ" }),
+  ).toBeVisible();
+  const chip = page
+    .getByRole("tablist", { name: "Sequents" })
+    .getByRole("tab", { name: /^a ⊢ a,/ });
+  const cells = page.getByRole("tablist", { name: "Views of this sequent" });
+  await expect(chip).toHaveAccessibleName("a ⊢ a, 1 goal open");
+  await expect(cells.getByRole("tab", { name: /, 1 goal open$/ })).toBeVisible();
+  await page.getByRole("list", { name: "Steps that apply" }).getByRole("button").first().click();
+  await expect(chip).toHaveAccessibleName("a ⊢ a, proved");
+  await expect(cells.getByRole("tab", { name: /, proved$/ })).toBeVisible();
+});
+
 test("a link whose session unpacks past the cap loads the sequent alone and says why", async ({
   page,
 }) => {
