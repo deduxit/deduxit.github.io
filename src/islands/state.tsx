@@ -2112,8 +2112,14 @@ export function createProver(say: (text: string) => void = () => undefined) {
       const shelf = aside();
       if (!shelf) return;
       setStore((s) => {
+        // A stored proof left out as one open already, by the proof open in its place.
+        const kept = new Map<string, string>();
         for (const stored of shelf.proofs) {
-          if (s.proofs.some((p) => p.id === stored.id || isOpen(p, stored))) continue;
+          const open = s.proofs.find((p) => p.id === stored.id || isOpen(p, stored));
+          if (open) {
+            kept.set(stored.id, open.id);
+            continue;
+          }
           const proof: Proof = {
             ...blank(stored.calculus),
             id: stored.id,
@@ -2137,7 +2143,8 @@ export function createProver(say: (text: string) => void = () => undefined) {
             proof,
           ];
         }
-        s.active = shelf.active ?? s.proofs[0]?.id ?? null;
+        const chosen = shelf.active === null ? null : (kept.get(shelf.active) ?? shelf.active);
+        s.active = s.proofs.find((p) => p.id === chosen)?.id ?? s.proofs[0]?.id ?? null;
       });
       dropAside(storage());
       setAsideShelf(undefined);

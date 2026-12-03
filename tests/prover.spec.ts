@@ -727,6 +727,20 @@ test("the two-sided switch draws a classical derivation as written, kept across 
   await expect(steps).toContainText("A ⊗ B ⊢ B ⊗ A, by ⊗L from");
 });
 
+test("a visit that brings back two proofs of one session chooses the one it keeps", async ({
+  page,
+}) => {
+  await start(page, "A |- A");
+  await start(page, "A |- A", false);
+  await expect(page.locator(".chip")).toHaveCount(2);
+  await page.waitForTimeout(500);
+  await page.goto("/");
+  // The newer was the one chosen; it is the same proof as the older, which is the one kept.
+  await expect(page.locator(".chip")).toHaveCount(1);
+  await expect(page.locator(".chip")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: /^A⊥, formula 1 of goal 1/ })).toBeVisible();
+});
+
 test("the light and dark toggle pins a scheme, kept on the next visit", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await goto(page);
