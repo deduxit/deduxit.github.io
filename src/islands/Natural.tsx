@@ -416,15 +416,15 @@ export function NaturalView(props: { prover: Prover }) {
 
   // The marking: each open goal asked of the search within a small budget, once per its lines
   // and formula; a goal with no proof is marked.
-  async function mark(session: CustomSession) {
-    for (const g of goals()) {
-      const at = markKey(name(), g);
-      if (marks[at] !== undefined) continue;
+  async function mark(session: CustomSession, open: readonly { goal: number; at: string }[]) {
+    for (const { goal: g, at } of open) {
+      // The marks this writes itself, read as they stand: a goal asked once is not asked again.
+      if (untrack(() => marks[at]) !== undefined) continue;
       setMarks((m) => {
         m[at] = "unknown";
       });
       const asked = await api()
-        .hint(session, g.goal, JSON.stringify({ limits: { work: MARK_BUDGET } }))
+        .hint(session, g, JSON.stringify({ limits: { work: MARK_BUDGET } }))
         .catch(() => null);
       const verdict = asked?.outcome.verdict;
       setMarks((m) => {
@@ -433,10 +433,19 @@ export function NaturalView(props: { prover: Prover }) {
     }
   }
   createEffect(
-    () => [work()?.played?.session, props.prover.settings().marking] as const,
-    ([session, marking]) => {
-      // The session as it is now, a plain copy the worker's call reads.
-      if (session && marking) void mark(snapshot(session));
+    () => {
+      const session = work()?.played?.session;
+      const marking = props.prover.settings().marking;
+      // The session as it is now, a plain copy the worker's call reads, and its open goals' keys.
+      return session && marking
+        ? {
+            session: snapshot(session),
+            open: goals().map((g) => ({ goal: g.goal, at: markKey(name(), g) })),
+          }
+        : null;
+    },
+    (marking) => {
+      if (marking) void mark(marking.session, marking.open);
     },
   );
   /** Whether the marking found that a goal has no proof. */

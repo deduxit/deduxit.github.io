@@ -1521,11 +1521,17 @@ export function createProver(say: (text: string) => void = () => undefined) {
   /** Each proof's sequent as its first goal shows it, by the proof and its sequent's document. */
   const sequentsShown = new Map<string, readonly GoalFormula[]>();
 
+  /** The settings a start that only reads a sequent is asked with: the ordinary suite's and a replay's. */
+  const reading = () => ({ ordinary: ordinaryJson(), replay: replaying() });
+
   /**
    * A proof's sequent as a goal shows it (its formulas, each with its side of ⊢), read from
    * deduxit's start of the proof's sequent without a step; undefined where deduxit refuses it.
    */
-  async function rootOf(q: Proof): Promise<readonly GoalFormula[] | undefined> {
+  async function rootOf(
+    q: Pick<Proof, "id" | "session">,
+    asks = reading(),
+  ): Promise<readonly GoalFormula[] | undefined> {
     const session = snapshot(q.session);
     if (!session) return undefined;
     const key = `${q.id} ${JSON.stringify(session.sequent)}`;
@@ -1538,11 +1544,11 @@ export function createProver(say: (text: string) => void = () => undefined) {
               await api.ordinary.start(
                 JSON.stringify(session.sequent),
                 session.logic,
-                ordinaryJson(),
+                asks.ordinary,
               )
             ).view,
           )
-        : (await api.start(session.sequent, session.mode, replaying())).view,
+        : (await api.start(session.sequent, session.mode, asks.replay)).view,
     );
     const formulas = started.ok ? started.value.goals[0]?.formulas : undefined;
     if (formulas) sequentsShown.set(key, formulas);
@@ -3361,9 +3367,12 @@ export function createProver(say: (text: string) => void = () => undefined) {
      * order; the one opened from this goal by "Prove apart" first.
      */
     async apartFor(goal: number): Promise<{ id: string; tab: string }[]> {
+      // The stage asks this in an async computation, which follows nothing read after an await:
+      // what it reads is read first, as plain copies.
       const p = current();
-      const formulas = p?.view?.goals.find((g) => g.goal === goal)?.formulas;
-      if (!p?.session || !formulas) return [];
+      const goalFormulas = p?.view?.goals.find((g) => g.goal === goal)?.formulas;
+      if (!p?.session || !goalFormulas) return [];
+      const formulas = snapshot(goalFormulas);
       const id = p.id;
       const calculus = p.calculus;
       const path = pathKey(pathOf(p, goal));
@@ -3372,11 +3381,13 @@ export function createProver(say: (text: string) => void = () => undefined) {
       const candidates = store.proofs
         .filter((x) => x.id !== id && x.view?.finished === true && x.session)
         .filter((x) => sameCalculus(x.calculus, calculus))
-        .sort((a, b) => Number(made(b)) - Number(made(a)));
+        .sort((a, b) => Number(made(b)) - Number(made(a)))
+        .map((x) => ({ id: x.id, input: x.input, session: snapshot(x.session) }));
       // In an ordered calculus a sequent in another order is another sequent.
       const ordered = !isOrdinary(p.session) && ORDERED.has(p.session.mode);
+      const asks = reading();
       for (const q of candidates) {
-        const root = await rootOf(q);
+        const root = await rootOf(q, asks);
         const fits = ordered
           ? inOrder(root, formulas)
           : root?.length === formulas.length && placesOf(formulas, root) !== undefined;
@@ -3617,12 +3628,14 @@ export function createProver(say: (text: string) => void = () => undefined) {
      * answers before it starts (each asked with a budget of one unit, so that
      * none searches).
      */
-    async engines(session: SessionDoc): Promise<Engines> {
+    async engines(doc: SessionDoc): Promise<Engines> {
+      // Read before the first await, which a panel's async computation that asks this follows.
+      const { sequent, mode } = snapshot(doc);
       const asked = (engine?: string) =>
         attempt(() =>
           api.prove(
-            session.sequent,
-            session.mode,
+            sequent,
+            mode,
             JSON.stringify({
               limits: { work: 1 },
               linear: { search: { classical_work: 1, ...(engine ? { engine } : {}) } },

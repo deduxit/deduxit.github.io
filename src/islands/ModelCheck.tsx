@@ -8,7 +8,7 @@
  * of the logic, then where the sequent fails, with what that world forces of each formula.
  */
 
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { asked } from "./asked";
 import { type Failure, failure as failureOf } from "../lib/deduxit";
 import {
@@ -46,14 +46,18 @@ const MEANING: Readonly<Record<string, string>> = {
 
 export function ModelView(props: { prover: Prover; seed: ModelSeed }) {
   const reading = (): Reading => props.seed.logic;
-  const [model, setModel] = createSignal<Kripke>(props.seed.model);
+  // Another seed (another sequent's) starts the model afresh. The visitor's changes hold until
+  // then, even when "+ view" writes into the seed they started from.
+  const [model, setModel] = createSignal<Kripke>(() => {
+    const seed = props.seed;
+    return untrack(() => seed.model);
+  });
   const [world, setWorld] = createSignal<number | null>(null);
   const [answer, setAnswer] = createSignal<Answer | null>(null);
   const [busy, setBusy] = createSignal(false);
   createEffect(
     () => props.seed,
-    (seed) => {
-      setModel(seed.model);
+    () => {
       setWorld(null);
       setAnswer(null);
     },

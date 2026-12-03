@@ -63,7 +63,8 @@ setup follow the author's site `~/Projects/own/website-learn`.
 - `menu`: the dev shell's commands.
 - `dev`: `astro dev` on http://localhost:4321.
 - `tests`: Vitest. `lint`: `biome lint`, then `astro check`.
-- `e2e`: Playwright against a fresh `astro build`, served as Pages serves it.
+- `e2e`: Playwright against a fresh `astro build`, served as Pages serves it; with
+  `E2E_DEV=1` against `astro dev`, writing Solid's dev diagnostics (`island.md`).
 - `check`: snapshot, then `nix flake check`: every check CI runs (the header of
   `modules/checks.nix` lists them).
 - `nix build`: the site into `result/`. `nix fmt`: treefmt (nixfmt, Biome, shfmt, ruff); a

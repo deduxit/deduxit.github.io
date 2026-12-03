@@ -239,13 +239,13 @@ export function StructureView(props: { prover: Prover; ui: Ui }) {
                       <For each={elements()}>
                         {(e) => {
                           const on = () => elementOf(c().now, f.name, args) === e;
-                          const term = applied(f.name, args);
+                          const term = () => applied(f.name, args);
                           return (
                             <div class="dot-cell">
                               <Dot
                                 on={on()}
                                 named
-                                words={`${term} is ${String(e)}`}
+                                words={`${term()} is ${String(e)}`}
                                 press={() => !on() && change(setValue(c().now, f.name, args, e))}
                               />
                             </div>

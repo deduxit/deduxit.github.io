@@ -124,8 +124,8 @@ export default function App(props: {
   } | null>(null);
   let tipBox: HTMLDivElement | undefined;
 
-  // The fonts' files are named when the site is built and never change.
-  const fonts = untrack(() => props.fonts);
+  // The fonts' files are named when the site is built and never change: a plain copy, read once.
+  const fonts = untrack(() => ({ ...props.fonts }));
   const fontBytes = new Map<MathFont, Promise<Uint8Array>>();
   /**
    * A math font's bytes, each fetched once when first asked for, and added to the document under

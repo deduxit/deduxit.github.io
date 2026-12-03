@@ -297,7 +297,7 @@ export const compact = (() => {
 export function Words(props: { text: string }) {
   return (
     <For each={props.text.split("`")}>
-      {(part, i) => (i() % 2 === 1 ? <span class="m">{part}</span> : part)}
+      {(part, i) => <>{i() % 2 === 1 ? <span class="m">{part}</span> : part}</>}
     </For>
   );
 }

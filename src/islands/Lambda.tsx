@@ -281,12 +281,12 @@ function Read(props: { prover: Prover }) {
         <p class="method-verdict" role="status">
           <Show when={found()} fallback={<>Looking for a term…</>}>
             {(f) => {
-              const said = inhabitationWords(f());
-              const tone =
+              const said = () => inhabitationWords(f());
+              const tone = () =>
                 f().verdict === "inhabited" ? "ok" : f().verdict === "empty" ? "bad" : "warn";
               return (
                 <>
-                  <span class={`kw ${tone}`}>{said.keyword}</span> {said.sentence}
+                  <span class={`kw ${tone()}`}>{said().keyword}</span> {said().sentence}
                 </>
               );
             }}

@@ -44,6 +44,24 @@ test("a saturation refutation is shown checked, by the inverse method", async ({
   await expect(panel.getByRole("button", { name: "Save" })).toHaveCount(0);
 });
 
+test("the budget typed in the search's settings holds through a choice of engine", async ({
+  page,
+}) => {
+  await start(page, "A * B |- B * A");
+  await tool(page, "The search's settings").click();
+  const panel = page.getByRole("dialog", { name: "The search's settings" });
+  const budget = panel.getByRole("textbox", { name: "Budget, in units of work" });
+  await budget.fill("5000");
+  await panel
+    .getByRole("radiogroup", { name: "Engine" })
+    .getByRole("radio", { name: /^Proof-net/ })
+    .click();
+  await expect(
+    panel.getByRole("radiogroup", { name: "Engine" }).getByRole("radio", { name: /^Proof-net/ }),
+  ).toBeChecked();
+  await expect(budget).toHaveValue("5000");
+});
+
 test("Settings forces an engine, the search's settings say which take the sequent, a refusal at the goal", async ({
   page,
 }) => {

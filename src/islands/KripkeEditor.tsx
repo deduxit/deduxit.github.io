@@ -12,7 +12,7 @@
  */
 
 import type { JSX } from "@solidjs/web";
-import { createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
+import { createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { aria } from "./ui";
 import {
   addWorld,
@@ -86,7 +86,9 @@ export function KripkeEditor(props: {
   const [spots, setSpots] = createSignal<Point[]>((laid) =>
     laid?.length === count() ? laid : layout(props.model, props.reading),
   );
-  const [chosen, setChosen] = createSignal(props.model.world ?? 0);
+  // The editor opens on the model's world; the visitor's choice holds after that, through the
+  // model's changes, as the places do.
+  const [chosen, setChosen] = createSignal(untrack(() => props.model.world ?? 0));
   const selected = () => Math.min(chosen(), Math.max(count() - 1, 0));
   const [drag, setDrag] = createSignal<Drag | null>(null);
   const [said, setSaid] = createSignal("");

@@ -8,7 +8,7 @@
  */
 
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
 import { asked } from "./asked";
 import { APART, ENGINE_ORDER, engineLabel, engineName, engineTip } from "../lib/engines";
 import { type Failure, MATH_FONTS } from "../lib/deduxit";
@@ -257,7 +257,8 @@ export function SettingsPage(props: {
 }) {
   const { setUi } = props.ui;
   const s = () => props.prover.settings();
-  const [logic, setLogic] = createSignal<SearchLogic>(
+  // The search's defaults shown first are the logic of the proof chosen, until another is picked.
+  const [logic, setLogic] = createSignal<SearchLogic>(() =>
     searchLogic(props.prover.current()?.calculus),
   );
   const defaults = () => s().search[logic()];
@@ -784,8 +785,10 @@ export function AboutPane(props: { prover: Prover }) {
 export function SearchPanel(props: { prover: Prover; ui: Ui }) {
   const { ui, setUi } = props.ui;
   const target = () => ui.searchFor?.goal ?? "all";
+  // The budget this search starts from, its target's or Settings'. What the visitor types holds
+  // while the panel is open, through a choice of engine, which changes the settings.
   const [budget, setBudget] = createSignal(
-    String(ui.searchFor?.budget ?? props.prover.settings().budget),
+    untrack(() => String(ui.searchFor?.budget ?? props.prover.settings().budget)),
   );
   const on = () => {
     const goal = target();

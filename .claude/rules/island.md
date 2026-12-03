@@ -34,6 +34,43 @@ cause; never silence one.
 - **No write in an owned scope:** a component body, a memo or an effect's compute throws in
   dev (`REACTIVE_WRITE_IN_OWNED_SCOPE`). Write in handlers, effects' applies and `onSettled`.
 
+## Reads, and the dev diagnostics
+
+The whole Playwright suite on the dev server prints no Solid diagnostic. Keep it so.
+
+- **Run it:** `E2E_DEV=1 e2e` (with `E2E_PORT` to move it) runs the suite against `astro dev
+  --ignore-lock`. Run by an AI agent, `astro dev` would start in the background and Playwright
+  would see it exit. `tests/fixtures.ts` then writes every `[CODE]` report to
+  `test-results/solid-diagnostics.jsonl`: the test, the message and the stack's `/src/` frames.
+  - The report names no owner and no source line here, hence the stack.
+  - Its lines are the dev server's transformed modules': map them through the module's inline
+    source map (the dev server serves `/src/…` with it), or go by the functions' names.
+  - About eleven tests fail there by design: the service worker, the built files, the policy's
+    hashes.
+- **Where a read goes:**
+  - **A component body reads nothing bare.**
+    - A value shown goes in JSX; a derived one in a function or a memo.
+    - Local state seeded from a prop is a writable derived signal, which starts again when its
+      source changes: Settings' logic, `createSignal(() => searchLogic(…))`.
+    - A writable derived signal follows everything its compute reads: `settings()` is a new
+      object at every change of a setting, so a seed read from it would reset the visitor's
+      value at any setting (the search's budget at a choice of engine).
+  - **A `<For>` or `<Show>` callback's top** is no tracking scope: make the value a function
+    and read it in JSX (`Words`, the λ-term's verdict).
+  - **An effect's apply** gets what it works on from its compute (the marking's goals and their
+    keys, as plain values).
+  - **What `asked` asks** runs in an async computation, which follows nothing read after an
+    `await`. Read everything first, as plain copies (`snapshot`): `apartFor`, `engines`, the
+    settings `rootOf` is given. `asked` itself reads the synchronous part untracked.
+- **`untrack` is a decision that a value never follows its source**, never a way to quiet a
+  warning, and says why in a comment where it stands:
+  - the fonts' files, named at build;
+  - the world the Kripke editor opens on;
+  - the budget the search's settings start from;
+  - the model view's model, kept by its seed's identity;
+  - the marks the marking writes itself.
+  A value that may come from async data is never fixed this way: it can still be pending.
+
 ## 1.x and React habits that break it
 
 Each habit → the 2.0 way.
@@ -111,7 +148,8 @@ Each habit → the 2.0 way.
 - **Animation** is `element.animate()` or a CSS transition, after checking
   `prefers-reduced-motion`; never Motion.
 - **Every interaction gets a Playwright test that drives it**; the production build drops the
-  dev diagnostics, so a change is also tried on the dev server (`dev`) with the console open.
+  dev diagnostics, so a change is also tried on the dev server: `E2E_DEV=1 e2e` (above), and
+  `dev` with the console open.
 
 ## Types
 
