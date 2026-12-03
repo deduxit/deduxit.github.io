@@ -78,6 +78,16 @@
           done
         '';
 
+        # The author's temporary exception to the age gate (2026-12-03) ends on
+        # 2027-01-15: from that day, while .npmrc still holds its `before=`
+        # line, every shell says to restore the regular gate.
+        devshell.startup.age-gate.deps = [ "prj-root" ];
+        devshell.startup.age-gate.text = ''
+          if [ "$(date -u +%Y%m%d)" -ge 20270115 ] && grep -q '^before=' "$PRJ_ROOT/.npmrc" 2>/dev/null; then
+            echo "The age gate's exception ended on 2027-01-15: delete .npmrc's before= line, this warning (modules/devshell.nix) and the notes in .claude/rules/flake.md and CLAUDE.md, and commit it as restoring the regular gate." >&2
+          fi
+        '';
+
         # The bindings and the fonts, where astro.config.ts's aliases look, and
         # the logo's rasters, which the build copies (src/integrations/offline.ts).
         # `nix-store --add-root' makes the link itself the root.

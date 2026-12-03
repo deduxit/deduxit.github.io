@@ -49,7 +49,9 @@ setup follow the author's site `~/Projects/own/website-learn`.
 4. **Every tool comes from the flake.** The dev shell (direnv, or `nix develop`) has them
    all. npm only resolves `package-lock.json` (`.npmrc`: `package-lock-only`,
    `min-release-age=14`, `ignore-scripts`) and nix builds `node_modules` from it; `npm ci`,
-   `npx` and `npm exec` are denied.
+   `npx` and `npm exec` are denied. Until 2027-01-15 a temporary `before=2027-01-01` beside
+   the gate lets in any release of 2026 at once (the author, 2026-12-03;
+   `.claude/rules/flake.md` says how it ends).
 5. **Lock files change only through their tools**: `npm install --package-lock-only …` for
    `package-lock.json`, `nix flake lock`/`update` for `flake.lock`; never by hand, never
    `--commit-lock-file` (a raw git commit).

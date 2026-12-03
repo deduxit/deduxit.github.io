@@ -44,6 +44,16 @@ never through `specialArgs`. The scheme is the author's learning sites'
   with `nixpkgs#biome` itself, it tries to copy the derivation and fails with 404 either
   way). Where it is not, override it again without its tests (`overrideAttrs { doCheck =
   false; }`) until one is.
+- **The age gate's temporary exception, until 2027-01-15** (the author, 2026-12-03): any
+  version released before 2027-01-01 may be taken at once, with no agreement per package;
+  versions released in 2027 stay under the regular gate. `.npmrc` holds it as
+  `before=2027-01-01T00:00:00Z` beside `min-release-age=14` (in one file `before` wins),
+  and the dev shell warns from 2027-01-15 while that line is there. The same holds for the
+  flake inputs and the actions. Everything else stays: exact pins, no install scripts, no
+  git dependencies, the lock files changed only through their tools, the deliberate pins
+  below, and reading the changelogs and upgrade guides before a major. On or after
+  2027-01-15, delete the `before=` line, the dev shell's warning, this bullet and the note
+  in `CLAUDE.md`, and commit that as restoring the regular gate.
 - **The age gate** (`min-release-age=14` in `.npmrc`) holds for security fixes too, and is
   bypassed only with the author's agreement. `solid-js` 1.9.17 was taken past the gate for
   its seroval fix; 1.9.18, taken on 2026-11-14, passed it normally. `@playwright/test` 1.64.1 was taken
