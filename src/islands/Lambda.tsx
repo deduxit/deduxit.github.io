@@ -12,7 +12,8 @@
  * next marked. Nothing leaves the page: deduxit runs in its worker.
  */
 
-import { createResource, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
+import { asked } from "./asked";
 import {
   CALCULUS_SENTENCES,
   countWords,
@@ -223,7 +224,7 @@ function Read(props: { prover: Prover }) {
   const font = () => props.prover.settings().stageFont;
   const untyped = () => !!work()?.untyped;
   // An untyped term has no typing derivation to draw.
-  const [drawing] = createResource(
+  const drawing = asked(
     () => (untyped() ? undefined : (work()?.typing ?? undefined)),
     (typing) =>
       props.prover.api.lambda

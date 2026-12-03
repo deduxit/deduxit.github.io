@@ -13,8 +13,16 @@
  */
 
 import { Sign } from "./Signs";
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import { unwrap } from "solid-js/store";
+import {
+  createEffect,
+  createSignal,
+  For,
+  onFlush,
+  onSettled,
+  Show,
+  snapshot,
+  untrack,
+} from "solid-js";
 import {
   isEmbedded,
   type LinkContent,
@@ -70,7 +78,7 @@ import { GoalNotes, GuideLine, pointer, Stage } from "./Stage";
 import { createProver } from "./state";
 import { createWorkspace, WorkspaceContext } from "./Workspace";
 import { Tour } from "./Tour";
-import { createUi, ladderKey, Why } from "./ui";
+import { createUi, ladderKey, notify, Why } from "./ui";
 
 /** The menus that open as a panel beside the tools, a sheet in a compact window. */
 const PANELS: readonly string[] = ["steps", "search", "export", "import"];
@@ -98,7 +106,11 @@ export default function App(props: {
   migrate(storage());
   const view = createUi();
   const { ui, setUi } = view;
-  const prover = createProver((text) => setUi("live", text));
+  const prover = createProver((text) =>
+    setUi((s) => {
+      s.live = text;
+    }),
+  );
   const workspace = createWorkspace(prover, view);
   const packs = createPacks(prover, view);
   /** Whether the page is embedded in a course's own page: the stage, the rest left out. */
@@ -112,6 +124,8 @@ export default function App(props: {
   } | null>(null);
   let tipBox: HTMLDivElement | undefined;
 
+  // The fonts' files are named when the site is built and never change.
+  const fonts = untrack(() => props.fonts);
   const fontBytes = new Map<MathFont, Promise<Uint8Array>>();
   /**
    * A math font's bytes, each fetched once when first asked for, and added to the document under
@@ -122,7 +136,7 @@ export default function App(props: {
     let bytes = fontBytes.get(name);
     if (!bytes) {
       const family = MATH_FONTS.find((f) => f.key === name)?.family ?? "Euler Math";
-      bytes = fetch(props.fonts[name])
+      bytes = fetch(fonts[name])
         .then((r) => r.arrayBuffer())
         .then((buffer) => {
           const face = new FontFace(family, buffer.slice(0));
@@ -138,11 +152,13 @@ export default function App(props: {
   };
 
   // The logic is set in the stage's font, which is loaded when it is chosen and not before.
-  createEffect(() => {
-    const chosen = prover.settings().stageFont;
-    document.documentElement.dataset["mathFont"] = chosen;
-    void font(chosen).catch(() => undefined);
-  });
+  createEffect(
+    () => prover.settings().stageFont,
+    (chosen) => {
+      document.documentElement.dataset["mathFont"] = chosen;
+      void font(chosen).catch(() => undefined);
+    },
+  );
 
   /**
    * Opens a course pack's link, or a hand-in's as its pack with its answers (its problems, a tab
@@ -251,12 +267,12 @@ export default function App(props: {
     prover.leave();
     hold(prover.shelfKey());
     prover.add();
-    setUi({
-      menu: null,
-      notice: {
-        text: "Every sequent closed.",
-        undo: { label: "Undo", run: () => prover.restore() },
-      },
+    setUi((s) => {
+      s.menu = null;
+    });
+    notify(view, {
+      text: "Every sequent closed.",
+      undo: { label: "Undo", run: () => prover.restore() },
     });
   };
 
@@ -264,11 +280,11 @@ export default function App(props: {
   const closePack = () => {
     const title = packs.open()?.pack.title || "The course pack";
     const back = packs.close();
-    setUi({
-      menu: null,
-      tab: "tree",
-      notice: { text: `${title} closed.`, undo: { label: "Undo", run: back } },
+    setUi((s) => {
+      s.menu = null;
+      s.tab = "tree";
     });
+    notify(view, { text: `${title} closed.`, undo: { label: "Undo", run: back } });
   };
 
   /** Closes a chip with the views beside it, or the pack a problem is of; the notice's Undo puts them back. */
@@ -281,19 +297,21 @@ export default function App(props: {
     const text = closed?.input ? tabText(closed) : "The new sequent";
     const ids = prover.members(chip).map((p) => p.id);
     const back = prover.closeChip(chip);
-    setUi({
-      menu: null,
-      tab: "tree",
-      notice: {
-        text: `${text} closed.`,
-        undo: {
-          label: "Undo",
-          run: () => {
-            back();
-            setUi("tab", "tree");
-            // The workspace takes its closing back too, so the proofs are linked again.
-            void workspace.reopened(ids);
-          },
+    setUi((s) => {
+      s.menu = null;
+      s.tab = "tree";
+    });
+    notify(view, {
+      text: `${text} closed.`,
+      undo: {
+        label: "Undo",
+        run: () => {
+          back();
+          setUi((s) => {
+            s.tab = "tree";
+          });
+          // The workspace takes its closing back too, so the proofs are linked again.
+          void workspace.reopened(ids);
         },
       },
     });
@@ -313,14 +331,22 @@ export default function App(props: {
     );
     if (empty) prover.activate(empty.id);
     else prover.add();
-    setUi({ menu: null, tab: "tree", packPage: false });
+    setUi((s) => {
+      s.menu = null;
+      s.tab = "tree";
+      s.packPage = false;
+    });
     queueMicrotask(() => document.querySelector<HTMLInputElement>(".box .field")?.focus());
   };
 
   /** Opens a file chosen or dropped: a hand-in, a session, a sequent; the notice names the file. */
   const openFile = async (file: File) => {
     const said = await importText(prover, packs, await file.text(), ` from ${file.name}`);
-    setUi({ notice: { text: said.text }, live: said.text, menu: null });
+    setUi((s) => {
+      s.notice = { text: said.text };
+      s.live = said.text;
+      s.menu = null;
+    });
   };
   const [dropping, setDropping] = createSignal(false);
 
@@ -347,7 +373,7 @@ export default function App(props: {
       .then(async () => {
         if (await openPack(hash, true)) {
           prover.prune();
-          if (prover.store.proofs.length === 0) prover.add();
+          prover.keepOne();
           return;
         }
         const link = await readLink(hash);
@@ -357,11 +383,11 @@ export default function App(props: {
         hold(prover.shelfKey());
         await openLink(link);
         prover.prune();
-        if (prover.store.proofs.length === 0) prover.add();
+        prover.keepOne();
       });
   };
 
-  onMount(() => {
+  onSettled(() => {
     // The scheme the page was painted in, read before the first paint by the body's first script.
     setTheme(parseTheme(document.documentElement.dataset["theme"] ?? null));
     void font().catch(() => undefined);
@@ -383,51 +409,50 @@ export default function App(props: {
         else if (!embedded && (await alone())) prover.restore();
       }
       prover.prune();
-      if (prover.store.proofs.length === 0) prover.add();
+      prover.keepOne();
       starting = false;
       setStarted(true);
     })();
     window.addEventListener("hashchange", pasted);
-    onCleanup(() => window.removeEventListener("hashchange", pasted));
+    return () => window.removeEventListener("hashchange", pasted);
   });
 
   // Autosave: every change of a proof, a moment after it settles.
   let saving: ReturnType<typeof setTimeout> | undefined;
   createEffect(
-    on(
-      () =>
-        prover.store.proofs.map((p) => [
-          p.session,
-          p.input,
-          p.calculus,
-          p.redo.length,
-          p.later.length,
-          p.custom?.session,
-          p.custom?.file,
-          p.custom?.assumptions,
-        ]),
-      () => {
+    () =>
+      prover.store.proofs.map((p) => [
+        p.session,
+        p.input,
+        p.calculus,
+        p.redo.length,
+        p.later.length,
+        p.custom?.session,
+        p.custom?.file,
+        p.custom?.assumptions,
+      ]),
+    () =>
+      untrack(() => {
         clearTimeout(saving);
         saving = setTimeout(() => prover.save(), 300);
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   // The link: the proof shown, written into the fragment as it changes.
   let linking: ReturnType<typeof setTimeout> | undefined;
   createEffect(
-    on(
-      () =>
-        [
-          prover.current()?.session ?? prover.current()?.custom?.session,
-          prover.current()?.calculus,
-          prover.current()?.input,
-          prover.current()?.modal?.outcome ??
-            prover.current()?.lambda?.statement ??
-            prover.current()?.lambda?.illTyped,
-        ] as const,
-      ([session, calculus, input, decided]) => {
+    () =>
+      [
+        prover.current()?.session ?? prover.current()?.custom?.session,
+        prover.current()?.calculus,
+        prover.current()?.input,
+        prover.current()?.modal?.outcome ??
+          prover.current()?.lambda?.statement ??
+          prover.current()?.lambda?.illTyped,
+      ] as const,
+    ([session, calculus, input, decided]) =>
+      untrack(() => {
         clearTimeout(linking);
         if (!calculus || !input) return;
         // A pack's link stays in the address while it is open: it is what a reload opens again.
@@ -462,42 +487,42 @@ export default function App(props: {
                 parameterOf(calculus),
                 linked.document,
                 linked.node,
-                JSON.stringify(unwrap(session)),
+                JSON.stringify(snapshot(session)),
               )
             : await writeLink(
                 text,
                 calculus.suite,
                 parameterOf(calculus),
-                JSON.stringify(unwrap(session)),
+                JSON.stringify(snapshot(session)),
               );
           history.replaceState(null, "", embedded ? `${written.hash}&e=1` : written.hash);
           wrote = location.hash;
         }, 400);
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   // Closing a menu when the proof changes; the hint ladder stays with its goal.
   createEffect(
-    on(
-      () => prover.store.active,
-      () =>
-        !starting &&
-        setUi({
-          // An import opens its proof and keeps the panel, to say what it read.
-          menu: ui.menu === "import" ? "import" : null,
-          // A proof outside the open pack leaves its page.
-          ...(packs.isProblem(prover.store.active) ? {} : { packPage: false }),
-          selected: null,
-          offered: null,
-          split: null,
-          cutting: null,
-          goalMenu: null,
-          witnessing: null,
-        }),
-      { defer: true },
-    ),
+    () => prover.store.active,
+    (active) => {
+      if (starting) return;
+      // Whether the proof is the open pack's is read now, not followed.
+      const inPack = untrack(() => packs.isProblem(active));
+      setUi((s) => {
+        // An import opens its proof and keeps the panel, to say what it read.
+        s.menu = s.menu === "import" ? "import" : null;
+        // A proof outside the open pack leaves its page.
+        if (!inPack) s.packPage = false;
+        s.selected = null;
+        s.offered = null;
+        s.split = null;
+        s.cutting = null;
+        s.goalMenu = null;
+        s.witnessing = null;
+      });
+    },
+    { defer: true },
   );
 
   /**
@@ -511,18 +536,31 @@ export default function App(props: {
     const key = ladderKey(p.id, paths(p.session).get(goal) ?? []);
     if (ui.ladder?.key === key && ui.ladder.hint) {
       const said = pointer(prover, view);
-      if (said) setUi("live", `Hint: ${said.words}`);
+      if (said)
+        setUi((s) => {
+          s.live = `Hint: ${said.words}`;
+        });
       return;
     }
-    setUi("ladder", { key, hint: null });
+    setUi((s) => {
+      s.ladder = { key, hint: null };
+    });
     try {
       const answer = await prover.hint(goal);
       if (ui.ladder?.key !== key) return;
-      setUi("ladder", { key, hint: answer });
+      setUi((s) => {
+        s.ladder = { key, hint: answer };
+      });
       const said = pointer(prover, view);
-      if (said) setUi("live", `Hint: ${said.words}`);
+      if (said)
+        setUi((s) => {
+          s.live = `Hint: ${said.words}`;
+        });
     } catch (thrown) {
-      if (ui.ladder?.key === key) setUi("ladder", null);
+      if (ui.ladder?.key === key)
+        setUi((s) => {
+          s.ladder = null;
+        });
       // A refusal (a forced engine that does not take the goal) is said at the goal.
       if (!(thrown instanceof Cancelled))
         prover.note(
@@ -536,7 +574,7 @@ export default function App(props: {
   // The one hover rule: any element with a tip shows it on hover and on focus, its key after the
   // words. A finger neither hovers nor means the focus a tap leaves: no tip follows a touch.
   // A rule label's hint is `RuleHints`', which a tap opens too.
-  onMount(() => {
+  onSettled(() => {
     let touched = false;
     const pointer = (event: PointerEvent) => {
       touched = event.pointerType === "touch";
@@ -564,14 +602,14 @@ export default function App(props: {
     document.addEventListener("focusin", show);
     document.addEventListener("pointerout", hide);
     document.addEventListener("focusout", hide);
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("pointerdown", pointer, true);
       document.removeEventListener("keydown", typed, true);
       document.removeEventListener("pointerover", show);
       document.removeEventListener("focusin", show);
       document.removeEventListener("pointerout", hide);
       document.removeEventListener("focusout", hide);
-    });
+    };
   });
 
   // Light dismiss: a press outside what is open closes it, as Escape does. A menu, a pane, More's
@@ -580,7 +618,7 @@ export default function App(props: {
   // is chosen; the tour's caption is inside everything it shows. A press on the stage that
   // closes something does nothing else (no formula picked, no pan begun, no button pressed),
   // since the visitor aimed at the open thing; a press on a band's button closes it and acts.
-  onMount(() => {
+  onSettled(() => {
     let swallow = false;
     const pressed = (event: PointerEvent) => {
       swallow = false;
@@ -594,28 +632,42 @@ export default function App(props: {
         ui.menu !== "settings" &&
         outside(".menu, .dialog, [aria-expanded='true']:not(.fb)")
       ) {
-        setUi("menu", null);
+        setUi((s) => {
+          s.menu = null;
+        });
         closed = true;
       }
       if (ui.more && outside(".tools")) {
-        setUi("more", false);
+        setUi((s) => {
+          s.more = false;
+        });
         closed = true;
       }
       if ((ui.selected || ui.split) && outside(".stage .pop, .premises, .fb")) {
-        setUi({ selected: null, offered: null, split: null });
+        setUi((s) => {
+          s.selected = null;
+          s.offered = null;
+          s.split = null;
+        });
         closed = true;
       }
       // The cut's box stays while its formulas are chosen and the tool that opened it is pressed.
       if (ui.cutting && outside(".stage .pop, .premises, .fb, .tools")) {
-        setUi("cutting", null);
+        setUi((s) => {
+          s.cutting = null;
+        });
         closed = true;
       }
       if (ui.goalMenu !== null && outside(".goal-menu, .gt")) {
-        setUi("goalMenu", null);
+        setUi((s) => {
+          s.goalMenu = null;
+        });
         closed = true;
       }
       if (ui.witnessing && outside(".stage .pop, .fb")) {
-        setUi("witnessing", null);
+        setUi((s) => {
+          s.witnessing = null;
+        });
         closed = true;
       }
       if (closed && target.closest(".stage")) {
@@ -636,15 +688,14 @@ export default function App(props: {
     document.addEventListener("pointerdown", pressed, true);
     document.addEventListener("click", clicked, true);
     document.addEventListener("keydown", typed, true);
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("pointerdown", pressed, true);
       document.removeEventListener("click", clicked, true);
       document.removeEventListener("keydown", typed, true);
-    });
+    };
   });
 
-  createEffect(() => {
-    const t = tip();
+  createEffect(tip, (t) => {
     if (!t || !tipBox) return;
     const width = tipBox.offsetWidth;
     const height = tipBox.offsetHeight;
@@ -664,7 +715,10 @@ export default function App(props: {
     const next = cells[(Math.max(at, 0) + step + cells.length) % cells.length];
     if (next) {
       prover.activate(next.proof);
-      setUi({ tab: next.view, menu: null });
+      setUi((s) => {
+        s.tab = next.view;
+        s.menu = null;
+      });
     }
   };
   /** Shows the sequent next to the one shown in the top row, `step` chips on; the pack is one. */
@@ -681,16 +735,25 @@ export default function App(props: {
         : prover.chipOf(prover.store.active ?? "");
     const at = all.indexOf(here);
     const next = all[(Math.max(at, 0) + step + all.length) % all.length];
-    if (next === "pack") setUi({ menu: null, tab: "tree", packPage: true });
+    if (next === "pack")
+      setUi((s) => {
+        s.menu = null;
+        s.tab = "tree";
+        s.packPage = true;
+      });
     else if (next) {
       prover.activate(next);
-      setUi({ menu: null, tab: "tree", packPage: false });
+      setUi((s) => {
+        s.menu = null;
+        s.tab = "tree";
+        s.packPage = false;
+      });
     }
   };
 
   // The keys: every action has one (src/lib/keys.ts); a single key only outside a field, and
   // only while Settings' "Single keys" is on. The zoom's keys are the stage's.
-  onMount(() => {
+  onSettled(() => {
     const keys = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const inField = !!(event.target as Element).closest("input, textarea, select");
@@ -703,7 +766,10 @@ export default function App(props: {
       if (event.key === "Escape") {
         if (ui.menu === null && !ui.more) return;
         setTip(null);
-        setUi({ menu: null, more: false });
+        setUi((s) => {
+          s.menu = null;
+          s.more = false;
+        });
         event.preventDefault();
         return;
       }
@@ -725,7 +791,9 @@ export default function App(props: {
       const proving = !!proof?.session && ui.tab === "tree" && !isNatural(proof.calculus);
       const goal = prover.activeGoal();
       const toggle = (menu: "steps" | "export" | "import" | "views" | "settings" | "keys") =>
-        setUi("menu", ui.menu === menu ? null : menu);
+        setUi((s) => {
+          s.menu = ui.menu === menu ? null : menu;
+        });
       const act: Partial<Record<typeof action, () => void>> = {
         undo: () =>
           ui.tab === "tree"
@@ -754,7 +822,10 @@ export default function App(props: {
           const chip = prover.chipOf(p.id);
           if (!cellsOf(prover, view, p).some((c) => c.view === "graph")) return;
           prover.activate(chip);
-          setUi({ tab: ui.tab === "graph" ? "tree" : "graph", menu: null });
+          setUi((s) => {
+            s.tab = ui.tab === "graph" ? "tree" : "graph";
+            s.menu = null;
+          });
         },
         nextView: () => cycleView(1),
         previousView: () => cycleView(-1),
@@ -770,27 +841,33 @@ export default function App(props: {
       run();
     };
     window.addEventListener("keydown", keys);
-    onCleanup(() => window.removeEventListener("keydown", keys));
+    return () => window.removeEventListener("keydown", keys);
   });
 
   // A notice says what was just done: the next change of the proof shown takes it away.
   createEffect(
-    on(
-      () => [prover.current()?.session, prover.current()?.input] as const,
-      () => setUi("notice", null),
-      { defer: true },
-    ),
+    () => [prover.current()?.session, prover.current()?.input] as const,
+    () => {
+      setUi((s) => {
+        s.notice = null;
+      });
+    },
+    { defer: true },
   );
 
   // A note at a goal is said in the live region too, for a screen reader.
   createEffect(
-    on(
-      () => prover.current()?.note,
-      (note) => {
-        if (note) setUi("live", `${note.said.keyword}. ${note.said.sentence}`);
-      },
-      { defer: true },
-    ),
+    () => {
+      const note = prover.current()?.note;
+      return note ? `${note.said.keyword}. ${note.said.sentence}` : null;
+    },
+    (said) => {
+      if (said)
+        setUi((s) => {
+          s.live = said;
+        });
+    },
+    { defer: true },
   );
 
   const settingsShown = () => ui.menu === "settings";
@@ -798,13 +875,21 @@ export default function App(props: {
   const packShown = () => ui.packPage && !!packs.open();
   const current = () => prover.current();
   const tour = () => {
-    setUi({ menu: null, tour: null });
-    setUi("tour", 0);
+    setUi((s) => {
+      s.menu = null;
+      s.tour = null;
+    });
+    // Its own update, after the one that closed a tour under way: the tour starts afresh.
+    onFlush(() =>
+      setUi((s) => {
+        s.tour = 0;
+      }),
+    );
   };
 
   return (
-    <PacksContext.Provider value={packs}>
-      <WorkspaceContext.Provider value={workspace}>
+    <PacksContext value={packs}>
+      <WorkspaceContext value={workspace}>
         <div
           class="app"
           data-guide={prover.settings().guide ? "" : undefined}
@@ -885,7 +970,11 @@ export default function App(props: {
                         class="tool sheet-close"
                         aria-label="Close"
                         data-tip="Close"
-                        onClick={() => setUi("menu", null)}
+                        onClick={() =>
+                          setUi((s) => {
+                            s.menu = null;
+                          })
+                        }
                       >
                         <Sign name="cross" />
                       </button>
@@ -941,7 +1030,9 @@ export default function App(props: {
                                     class="btn"
                                     onClick={() => {
                                       const run = undo().run;
-                                      setUi("notice", null);
+                                      setUi((s) => {
+                                        s.notice = null;
+                                      });
                                       run();
                                     }}
                                   >
@@ -980,7 +1071,14 @@ export default function App(props: {
             </div>
           </div>
           <Show when={ui.menu === "keys"}>
-            <Dialog label="Keys" onClose={() => setUi("menu", null)}>
+            <Dialog
+              label="Keys"
+              onClose={() =>
+                setUi((s) => {
+                  s.menu = null;
+                })
+              }
+            >
               <label class="sw">
                 <input
                   type="checkbox"
@@ -1020,7 +1118,14 @@ export default function App(props: {
             </Dialog>
           </Show>
           <Show when={ui.menu === "about"}>
-            <Dialog label="About" onClose={() => setUi("menu", null)}>
+            <Dialog
+              label="About"
+              onClose={() =>
+                setUi((s) => {
+                  s.menu = null;
+                })
+              }
+            >
               <AboutPane prover={prover} />
             </Dialog>
           </Show>
@@ -1047,7 +1152,7 @@ export default function App(props: {
             {ui.live}
           </div>
         </div>
-      </WorkspaceContext.Provider>
-    </PacksContext.Provider>
+      </WorkspaceContext>
+    </PacksContext>
   );
 }

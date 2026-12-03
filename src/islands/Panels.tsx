@@ -7,7 +7,9 @@
  * paste, or a drop anywhere under the top row); the Settings page; About.
  */
 
-import { createResource, createSignal, For, type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, For, Show } from "solid-js";
+import { asked } from "./asked";
 import { APART, ENGINE_ORDER, engineLabel, engineName, engineTip } from "../lib/engines";
 import { type Failure, MATH_FONTS } from "../lib/deduxit";
 import { isHandin, readHandin } from "../lib/pack";
@@ -36,7 +38,7 @@ import { Written } from "./Written";
 import { Dictionary, Logo } from "./Logo";
 import { usePacks } from "./Packs";
 import { applyTheme } from "./Frame";
-import type { Ui } from "./ui";
+import { aria, type Ui } from "./ui";
 
 /** Saves a file the page made. */
 export function download(name: string, content: BlobPart, type: string) {
@@ -55,7 +57,10 @@ export function ImportPanel(props: { prover: Prover; ui: Ui }) {
   async function take(content: string, from: string) {
     const outcome = await importText(props.prover, packs, content, from);
     setSaid(outcome);
-    if (outcome.tone === "ok") props.ui.setUi("live", outcome.text);
+    if (outcome.tone === "ok")
+      props.ui.setUi((s) => {
+        s.live = outcome.text;
+      });
   }
 
   return (
@@ -79,7 +84,7 @@ export function ImportPanel(props: { prover: Prover; ui: Ui }) {
           <textarea
             value={text()}
             onInput={(event) => setText(event.currentTarget.value)}
-            spellcheck={false}
+            spellcheck="false"
           />
         </label>
         <p class="row">
@@ -134,7 +139,7 @@ function LookRow<K extends keyof NetLook>(props: {
             <button
               type="button"
               class="seg-b"
-              aria-pressed={isPressed(value)}
+              aria-pressed={aria(isPressed(value))}
               data-tip={tip}
               onClick={() => choose(value)}
             >
@@ -273,7 +278,7 @@ export function SettingsPage(props: {
                 <button
                   type="button"
                   class="seg-b"
-                  aria-pressed={props.theme() === t}
+                  aria-pressed={aria(props.theme() === t)}
                   onClick={() => {
                     applyTheme(t);
                     props.setTheme(t);
@@ -292,7 +297,7 @@ export function SettingsPage(props: {
                 <button
                   type="button"
                   class="seg-b"
-                  aria-pressed={s().stageFont === font.key}
+                  aria-pressed={aria(s().stageFont === font.key)}
                   data-tip={font.look}
                   onClick={() => props.prover.setSettings({ stageFont: font.key })}
                 >
@@ -312,7 +317,7 @@ export function SettingsPage(props: {
                 <button
                   type="button"
                   class="seg-b"
-                  aria-pressed={s().net === net}
+                  aria-pressed={aria(s().net === net)}
                   data-tip={
                     net === "formulas"
                       ? "Every formula of the net written"
@@ -383,7 +388,7 @@ export function SettingsPage(props: {
                 <button
                   type="button"
                   class="seg-b"
-                  aria-pressed={logic() === key}
+                  aria-pressed={aria(logic() === key)}
                   onClick={() => setLogic(key)}
                 >
                   {name}
@@ -505,11 +510,27 @@ export function SettingsPage(props: {
       </section>
       <section aria-labelledby="st-about">
         <h2 id="st-about">About</h2>
-        <button type="button" class="st-link" onClick={() => setUi("menu", "keys")}>
+        <button
+          type="button"
+          class="st-link"
+          onClick={() =>
+            setUi((s) => {
+              s.menu = "keys";
+            })
+          }
+        >
           <span>Keys</span>
           <Sign name="next" />
         </button>
-        <button type="button" class="st-link" onClick={() => setUi("menu", "about")}>
+        <button
+          type="button"
+          class="st-link"
+          onClick={() =>
+            setUi((s) => {
+              s.menu = "about";
+            })
+          }
+        >
           <span>What deduxit is, its licences</span>
           <Sign name="next" />
         </button>
@@ -534,7 +555,7 @@ export function EngineChoice(props: { prover: Prover }) {
     const s = proof()?.session;
     return s && !isOrdinary(s) ? s : null;
   };
-  const [listed] = createResource(linearSession, (session) => props.prover.engines(session));
+  const listed = asked(linearSession, (session) => props.prover.engines(session));
   const refusalOf = (key: string): Failure | null =>
     listed()?.engines.find((e) => e.engine === key)?.refused ?? null;
   return (
@@ -614,7 +635,7 @@ export function StepsPanel(props: { prover: Prover }) {
    * The formula each step acted on, by its entry in the history, which deduxit's replay reads
    * off the goals (a request per change of the session): until it answers, a step is its rule.
    */
-  const [principals] = createResource(
+  const principals = asked(
     () => {
       const p = proof();
       return p?.session ? { p, session: p.session } : undefined;
@@ -633,7 +654,7 @@ export function StepsPanel(props: { prover: Prover }) {
   /** A step as the literature names one: its rule, on the formula it acts on. */
   const named = (rule: string, at: number) => {
     // An answer for another session (a step taken since, another proof) names nothing.
-    const answer = principals.latest;
+    const answer = principals();
     const formula = answer?.session === proof()?.session ? answer?.names[at] : undefined;
     return formula ? `${rule} on ${formula}` : rule;
   };
@@ -717,7 +738,10 @@ const LICENCES: readonly (readonly [string, string, string])[] = [
 
 /** What the page is, its version, its licences and its privacy, in the About dialog. */
 export function AboutPane(props: { prover: Prover }) {
-  const [about] = createResource(() => props.prover.api.about());
+  const about = asked(
+    () => true,
+    () => props.prover.api.about(),
+  );
   return (
     <div class="about">
       <Logo class="large" />
@@ -775,7 +799,11 @@ export function SearchPanel(props: { prover: Prover; ui: Ui }) {
     const factor =
       (units > 0 ? units : props.prover.settings().budget) / props.prover.settings().budget;
     const goal = target();
-    setUi({ menu: null, searchFor: null, goalMenu: null });
+    setUi((s) => {
+      s.menu = null;
+      s.searchFor = null;
+      s.goalMenu = null;
+    });
     if (goal === "all") void props.prover.closeAll(factor);
     else void props.prover.close(goal, factor);
   };
@@ -810,7 +838,15 @@ export function SearchPanel(props: { prover: Prover; ui: Ui }) {
         >
           Search
         </button>
-        <button type="button" class="btn" onClick={() => setUi("menu", "settings")}>
+        <button
+          type="button"
+          class="btn"
+          onClick={() =>
+            setUi((s) => {
+              s.menu = "settings";
+            })
+          }
+        >
           Defaults
         </button>
       </p>

@@ -10,7 +10,8 @@
  * the bottom (app.css).
  */
 
-import { createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import type { Sample } from "../lib/content";
 import { KEY_NAMES, type KeyAction, SHORTCUTS } from "../lib/keys";
 import { lambdaState, prettyLambda } from "../lib/lambda";
@@ -54,7 +55,7 @@ import {
   updateView,
   VIEWS,
 } from "./Views";
-import { compact, counterOf, rove, type Ui, type View, viewKey, wayOf, Why } from "./ui";
+import { aria, compact, counterOf, rove, type Ui, type View, viewKey, wayOf, Why } from "./ui";
 
 const storage = () => {
   try {
@@ -292,7 +293,7 @@ function cellWords(prover: Prover, cell: Cell): string {
  * Keeps one tool of a toolbar the toolbar's stop of Tab: the one that had it, or else the first
  * that can act, as its tools come, go and turn faint.
  */
-function oneStop(bar: HTMLElement) {
+function oneStop(bar: HTMLElement): () => void {
   const keep = () => {
     const tools = [...bar.querySelectorAll<HTMLButtonElement>("[data-rove]")];
     const open = tools.filter((t) => !t.disabled && t.offsetParent !== null);
@@ -307,7 +308,7 @@ function oneStop(bar: HTMLElement) {
     attributes: true,
     attributeFilter: ["disabled"],
   });
-  onCleanup(() => watch.disconnect());
+  return () => watch.disconnect();
 }
 
 /** The top row: the word mark, the open sequents, "+", the guide's switch, light or dark, Settings. */
@@ -369,7 +370,7 @@ export function TopRow(props: {
                     class="chip"
                     data-rove=""
                     data-proof={proof.id}
-                    aria-selected={chosen()}
+                    aria-selected={aria(chosen())}
                     aria-keyshortcuts={chosen() ? "W Delete" : "Delete"}
                     tabindex={mine() ? 0 : -1}
                     aria-label={`${text()}, ${stateWords(proof)}`}
@@ -390,10 +391,10 @@ export function TopRow(props: {
                         (c) => c.view === "graph",
                       );
                       props.prover.activate(proof.id);
-                      setUi({
-                        menu: null,
-                        packPage: false,
-                        tab: chosen() && main && !graph && hasGraph ? "graph" : "tree",
+                      setUi((s) => {
+                        s.menu = null;
+                        s.packPage = false;
+                        s.tab = chosen() && main && !graph && hasGraph ? "graph" : "tree";
                       });
                     }}
                   >
@@ -435,7 +436,7 @@ export function TopRow(props: {
         type="button"
         class="tool round guide-switch"
         aria-label="Guide"
-        aria-pressed={settings().guide}
+        aria-pressed={aria(settings().guide)}
         data-tip="Guide"
         onClick={() => props.prover.setSettings({ guide: !settings().guide })}
       >
@@ -463,11 +464,15 @@ export function TopRow(props: {
         type="button"
         class="tool"
         aria-label="Settings"
-        aria-pressed={ui.menu === "settings"}
+        aria-pressed={aria(ui.menu === "settings")}
         aria-keyshortcuts={SHORTCUTS.settings}
         data-tip="Settings"
         data-key={KEY_NAMES.settings}
-        onClick={() => setUi("menu", ui.menu === "settings" ? null : "settings")}
+        onClick={() =>
+          setUi((s) => {
+            s.menu = ui.menu === "settings" ? null : "settings";
+          })
+        }
       >
         <Sign name="settings" />
       </button>
@@ -517,7 +522,7 @@ export function Rail(props: { prover: Prover; ui: Ui }) {
                   ? ""
                   : undefined
               }
-              aria-selected={shown(cell)}
+              aria-selected={aria(shown(cell))}
               tabindex={
                 shown(cell) || (!cells().some((c) => shown(c)) && cell === cells()[0]) ? 0 : -1
               }
@@ -534,15 +539,22 @@ export function Rail(props: { prover: Prover; ui: Ui }) {
                   session &&
                   isOrdinary(session) &&
                   ui.modelSeed?.sequent !== sequentText(session)
-                )
-                  setUi("modelSeed", {
+                ) {
+                  const seed = {
                     model: ONE_WORLD,
                     sequent: sequentText(session),
                     logic: p.calculus.logic,
                     found: false,
+                  };
+                  setUi((s) => {
+                    s.modelSeed = seed;
                   });
+                }
                 props.prover.activate(cell.proof);
-                setUi({ tab: cell.view, menu: null });
+                setUi((s) => {
+                  s.tab = cell.view;
+                  s.menu = null;
+                });
               }}
             >
               <Show when={cell.view === "graph"}>
@@ -593,17 +605,21 @@ export function Rail(props: { prover: Prover; ui: Ui }) {
         type="button"
         class="cell add"
         aria-label="Add a view"
-        aria-expanded={ui.menu === "views"}
+        aria-expanded={aria(ui.menu === "views")}
         aria-keyshortcuts={SHORTCUTS.addView}
         aria-disabled={started(proof()) ? undefined : "true"}
         data-tip={started(proof()) ? "Add a view" : "Enter a sequent first"}
         data-key={KEY_NAMES.addView}
         onClick={() => {
           if (!started(proof())) {
-            setUi("notice", { text: "Enter a sequent first: its views are added here." });
+            setUi((s) => {
+              s.notice = { text: "Enter a sequent first: its views are added here." };
+            });
             return;
           }
-          setUi("menu", ui.menu === "views" ? null : "views");
+          setUi((s) => {
+            s.menu = ui.menu === "views" ? null : "views";
+          });
         }}
       >
         <Sign name="plus" />
@@ -615,7 +631,11 @@ export function Rail(props: { prover: Prover; ui: Ui }) {
             class="tool sheet-close"
             aria-label="Close"
             data-tip="Close"
-            onClick={() => setUi("menu", null)}
+            onClick={() =>
+              setUi((s) => {
+                s.menu = null;
+              })
+            }
           >
             <Sign name="cross" />
           </button>
@@ -711,8 +731,8 @@ function Tool(props: {
       data-rare={props.rare ? "" : undefined}
       aria-label={props.name}
       aria-keyshortcuts={props.action ? SHORTCUTS[props.action] : undefined}
-      aria-pressed={props.pressed}
-      aria-expanded={props.expanded}
+      aria-pressed={aria(props.pressed)}
+      aria-expanded={aria(props.expanded)}
       aria-disabled={props.soon ? "true" : undefined}
       data-tip={props.soon ? "Coming soon" : props.name}
       data-key={props.action ? KEY_NAMES[props.action] : undefined}
@@ -740,7 +760,9 @@ export function Tools(props: {
   const { ui, setUi } = props.ui;
   const proof = () => props.prover.current();
   const toggle = (menu: "steps" | "search" | "export" | "import") =>
-    setUi("menu", ui.menu === menu ? null : menu);
+    setUi((s) => {
+      s.menu = ui.menu === menu ? null : menu;
+    });
   const busy = () => props.prover.busy();
   const natural = () => {
     const c = proof()?.calculus;
@@ -755,7 +777,10 @@ export function Tools(props: {
     const c = proof()?.calculus;
     return c?.suite === "linear" && !intuitionistic(c);
   };
-  const say = (text: string) => setUi("notice", { text });
+  const say = (text: string) =>
+    setUi((s) => {
+      s.notice = { text };
+    });
   /** The structure of the countermodel view shown, where it is one. */
   const structureShown = () => {
     const c = counterOf(props.ui, proof()?.id);
@@ -820,7 +845,7 @@ export function Tools(props: {
     }
   };
   let toolbar!: HTMLDivElement;
-  onMount(() => oneStop(toolbar));
+  onSettled(() => oneStop(toolbar));
 
   return (
     <div
@@ -834,7 +859,10 @@ export function Tools(props: {
       // A tool pressed closes More's row: it has done what the visitor opened the row for.
       onClick={(event) => {
         const pressed = (event.target as Element).closest("[data-rove]");
-        if (pressed && !pressed.classList.contains("more")) setUi("more", false);
+        if (pressed && !pressed.classList.contains("more"))
+          setUi((s) => {
+            s.more = false;
+          });
       }}
       onFocusIn={(event) => {
         for (const b of toolbar.querySelectorAll<HTMLElement>("[data-rove]"))
@@ -1061,7 +1089,9 @@ export function Tools(props: {
             expanded={ui.menu === "search"}
             disabled={!proving()}
             onClick={() => {
-              setUi("searchFor", null);
+              setUi((s) => {
+                s.searchFor = null;
+              });
               toggle("search");
             }}
           />
@@ -1104,14 +1134,17 @@ export function Tools(props: {
               pressed={ui.cutting !== null}
               onClick={() => {
                 const goal = props.prover.activeGoal();
-                if (ui.cutting) setUi("cutting", null);
+                if (ui.cutting)
+                  setUi((s) => {
+                    s.cutting = null;
+                  });
                 else if (goal !== undefined) {
                   props.prover.clearNote();
-                  setUi({
-                    cutting: { goal, left: [], own: null },
-                    selected: null,
-                    offered: null,
-                    split: null,
+                  setUi((s) => {
+                    s.cutting = { goal, left: [], own: null };
+                    s.selected = null;
+                    s.offered = null;
+                    s.split = null;
                   });
                 }
               }}
@@ -1187,7 +1220,11 @@ export function Tools(props: {
         class="more"
         icon={<Sign name="more" />}
         expanded={ui.more}
-        onClick={() => setUi("more", !ui.more)}
+        onClick={() =>
+          setUi((s) => {
+            s.more = !ui.more;
+          })
+        }
       />
     </div>
   );
@@ -1219,13 +1256,14 @@ export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element })
     if (signed !== now.input) props.prover.setInput(now.id, signed);
   };
   // The box and its notes take room at the stage's bottom: the view under them keeps clear of it.
-  const measured = (el: HTMLDivElement) => {
+  let measured!: HTMLDivElement;
+  onSettled(() => {
     const said = new ResizeObserver(() =>
-      el.parentElement?.style.setProperty("--size-bottom", `${el.offsetHeight}px`),
+      measured.parentElement?.style.setProperty("--size-bottom", `${measured.offsetHeight}px`),
     );
-    said.observe(el);
-    onCleanup(() => said.disconnect());
-  };
+    said.observe(measured);
+    return () => said.disconnect();
+  });
   return (
     <div class="bottom" ref={measured}>
       <div class="notes">{props.notes}</div>
@@ -1249,7 +1287,7 @@ export function BottomBox(props: { prover: Prover; ui: Ui; notes: JSX.Element })
           aria-describedby={proof()?.inputProblem ? "box-problem" : undefined}
           aria-keyshortcuts="/"
           placeholder={placeholder(proof()?.calculus)}
-          spellcheck={false}
+          spellcheck="false"
           autocomplete="off"
           enterkeyhint="go"
           value={proof()?.input ?? ""}
@@ -1398,10 +1436,13 @@ export function NewTab(props: {
   const chosen = (c: Calculus) => proof()?.calculus.suite === c.suite;
   let file!: HTMLInputElement;
   const aside = () => props.prover.aside()?.proofs.length ?? 0;
-  const say = (text: string) => setUi("notice", { text });
+  const say = (text: string) =>
+    setUi((s) => {
+      s.notice = { text };
+    });
   // The box takes the focus where nothing else has it, but not on a touch screen, where it would
   // open the screen keyboard over the logics.
-  onMount(() => {
+  onSettled(() => {
     const free = !document.activeElement || document.activeElement === document.body;
     if (free && window.matchMedia("(pointer: fine)").matches)
       document.querySelector<HTMLInputElement>(".box .field")?.focus();
@@ -1414,7 +1455,7 @@ export function NewTab(props: {
             <button
               type="button"
               class="logic"
-              aria-pressed={chosen(logic.start)}
+              aria-pressed={aria(chosen(logic.start))}
               onClick={() => {
                 const p = proof();
                 if (!p) return;
@@ -1479,7 +1520,15 @@ export function NewTab(props: {
           <Sign name="practice" />
           Practice
         </button>
-        <button type="button" class="btn" onClick={() => setUi("menu", "about")}>
+        <button
+          type="button"
+          class="btn"
+          onClick={() =>
+            setUi((s) => {
+              s.menu = "about";
+            })
+          }
+        >
           <Sign name="info" />
           About
         </button>
@@ -1529,8 +1578,10 @@ export function Dialog(props: { label: string; onClose: () => void; children: JS
   let close!: HTMLButtonElement;
   // The dialog takes the focus, and gives it back where it was when it closes.
   const before = document.activeElement as HTMLElement | null;
-  onMount(() => close.focus());
-  onCleanup(() => before?.focus?.());
+  onSettled(() => {
+    close.focus();
+    return () => before?.focus?.();
+  });
   return (
     <div class="dialog-scrim">
       <div class="dialog panel menu" role="dialog" aria-modal="true" aria-label={props.label}>
@@ -1559,13 +1610,14 @@ export function Dialog(props: { label: string; onClose: () => void; children: JS
  * to two rows in a compact window.
  */
 export function TogglesPlace(props: { prover: Prover; ui: Ui }) {
-  const measured = (el: HTMLDivElement) => {
+  let measured!: HTMLDivElement;
+  onSettled(() => {
     const said = new ResizeObserver(() =>
-      el.parentElement?.style.setProperty("--size-toggles", `${el.offsetHeight}px`),
+      measured.parentElement?.style.setProperty("--size-toggles", `${measured.offsetHeight}px`),
     );
-    said.observe(el);
-    onCleanup(() => said.disconnect());
-  };
+    said.observe(measured);
+    return () => said.disconnect();
+  });
   return (
     <div class="toggles-place" ref={measured}>
       <Toggles prover={props.prover} ui={props.ui} />

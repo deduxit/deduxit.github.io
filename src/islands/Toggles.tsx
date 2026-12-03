@@ -12,8 +12,7 @@
  * beside the proof, which keeps its own.
  */
 
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
-import { produce } from "solid-js/store";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { FORMS } from "../lib/clausal";
 import type { Mode } from "../lib/deduxit";
 import {
@@ -46,7 +45,7 @@ import { cellName, netReady } from "./Frame";
 import { layout, naturalSteps, setLayout } from "./Natural";
 import type { Prover } from "./state";
 import { Sign } from "./Signs";
-import { type Ui, viewKey, wayOf } from "./ui";
+import { aria, type Ui, viewKey, wayOf } from "./ui";
 
 /** How often a term may use each variable, as the toggle names it. */
 const USE_WORDS = { simple: "Unrestricted", linear: "Linear", affine: "Affine" } as const;
@@ -111,19 +110,24 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
       const q = props.prover.current();
       if (!("problem" in opened) && q && q.id !== p.id)
         props.prover.setBeside(q.id, p.id, "calculus");
-      setUi("notice", {
-        text: `${before} keeps your proof, so ${after} opened beside.`,
+      setUi((s) => {
+        s.notice = {
+          text: `${before} keeps your proof, so ${after} opened beside.`,
+        };
       });
       return;
     }
     const done = await props.prover.setCalculus(p.id, next);
     if (done && "beside" in done) {
       const after = cellName(next);
-      setUi("notice", {
-        text:
-          done.beside > 0
-            ? `Step ${done.beside} does not hold in ${after}, so ${after} opened beside. ${before} keeps your proof.`
-            : `A goal the search closed stays open in ${after}, so ${after} opened beside. ${before} keeps your proof.`,
+      const step = done.beside;
+      setUi((s) => {
+        s.notice = {
+          text:
+            step > 0
+              ? `Step ${step} does not hold in ${after}, so ${after} opened beside. ${before} keeps your proof.`
+              : `A goal the search closed stays open in ${after}, so ${after} opened beside. ${before} keeps your proof.`,
+        };
       });
     }
   }
@@ -146,7 +150,7 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
           <button
             type="button"
             class="toggle-cell"
-            aria-pressed={item.on}
+            aria-pressed={aria(item.on)}
             data-tip={item.tip}
             onClick={() => item.pick()}
           >
@@ -185,19 +189,13 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
             const p = proof();
             const view = tab();
             if (!p) return;
-            props.ui.setUi(
-              "ways",
-              produce((all: Record<string, string>) => {
-                all[viewKey(p.id, view)] = item.key;
-              }),
-            );
+            props.ui.setUi((s) => {
+              s.ways[viewKey(p.id, view)] = item.key;
+            });
             if (view === "normal")
-              props.ui.setUi(
-                "stepAt",
-                produce((all: Record<string, number>) => {
-                  delete all[viewKey(p.id, "normal")];
-                }),
-              );
+              props.ui.setUi((s) => {
+                delete s.stepAt[viewKey(p.id, "normal")];
+              });
           },
         }))}
       />
@@ -208,13 +206,13 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
   const holds = () => closure(own());
   const [listing, setListing] = createSignal(false);
   // The list closes on Escape and on a press outside it, as every list of the page does.
-  createEffect(() => {
-    if (!listing()) return;
+  createEffect(listing, (open) => {
+    if (!open) return;
     const outside = (event: PointerEvent) => {
       if (!(event.target as Element).closest(".system-pick")) setListing(false);
     };
     document.addEventListener("pointerdown", outside, true);
-    onCleanup(() => document.removeEventListener("pointerdown", outside, true));
+    return () => document.removeEventListener("pointerdown", outside, true);
   });
   /** Escape in the list or on its button closes the list and gives the button the focus. */
   const closeOnEscape = (event: KeyboardEvent) => {
@@ -335,14 +333,16 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
             <button
               type="button"
               class="toggle-cell"
-              aria-pressed={mix()}
+              aria-pressed={aria(mix())}
               aria-disabled={intuitionistic() ? "true" : undefined}
               data-tip={
                 intuitionistic() ? "Mix is a rule of classical linear logic" : "The Mix rule"
               }
               onClick={() => {
                 if (intuitionistic())
-                  setUi("notice", { text: "Mix is a rule of classical linear logic." });
+                  setUi((s) => {
+                    s.notice = { text: "Mix is a rule of classical linear logic." };
+                  });
                 else askMode(modeOf(false, !mix(), affine()));
               }}
             >
@@ -353,7 +353,7 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
             <button
               type="button"
               class="toggle-cell"
-              aria-pressed={affine()}
+              aria-pressed={aria(affine())}
               data-tip="Affine weakening: any formula may be dropped"
               onClick={() => askMode(modeOf(intuitionistic(), mix(), !affine()))}
             >
@@ -381,7 +381,7 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
               type="button"
               class="toggle-cell system-name"
               aria-label={`${system()} system`}
-              aria-expanded={listing()}
+              aria-expanded={aria(listing())}
               aria-haspopup="listbox"
               onKeyDown={closeOnEscape}
               data-tip={systemWords(system())}
@@ -403,7 +403,7 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
                       type="button"
                       role="option"
                       class="mi"
-                      aria-selected={s.name === system()}
+                      aria-selected={aria(s.name === system())}
                       onClick={() => {
                         setListing(false);
                         void ask(modal(s.name));
@@ -428,13 +428,15 @@ export function Toggles(props: { prover: Prover; ui: Ui }) {
                   <button
                     type="button"
                     class="toggle-cell"
-                    aria-pressed={holds().includes(c)}
+                    aria-pressed={aria(holds().includes(c))}
                     data-own={mine() ? "" : undefined}
                     data-tip={`Every world ${CONDITION_WORDS[c]}.${follows() ? " It follows from the others." : ""}`}
                     onClick={() => {
                       if (follows()) {
-                        setUi("notice", {
-                          text: `In ${system()} every world ${CONDITION_WORDS[c]}: it follows from the others.`,
+                        setUi((s) => {
+                          s.notice = {
+                            text: `In ${system()} every world ${CONDITION_WORDS[c]}: it follows from the others.`,
+                          };
                         });
                         return;
                       }

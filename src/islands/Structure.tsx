@@ -10,7 +10,8 @@
  * the sequent, `⊨` when it does not. Undo and Redo are the view's tools.
  */
 
-import { createEffect, createSignal, For, type JSX, on, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { type Failure, failure as failureOf } from "../lib/deduxit";
 import {
   addElement,
@@ -29,7 +30,7 @@ import {
 } from "../lib/structure";
 import { Sign } from "./Signs";
 import type { Prover } from "./state";
-import { type Counter, counterOf, setCounter, type Ui } from "./ui";
+import { aria, type Counter, counterOf, setCounter, type Ui } from "./ui";
 
 /** The structure's state in the view. */
 type Shown = Counter & { readonly kind: "structure" };
@@ -100,27 +101,28 @@ export function StructureView(props: { prover: Prover; ui: Ui }) {
   // deduxit checks the structure at once after every change; an answer for a structure changed
   // since is dropped.
   createEffect(
-    on(
-      () => shown()?.now,
-      async (now) => {
+    () => shown()?.now,
+    (now) =>
+      untrack(() => {
         const c = shown();
         if (!c || !now) return;
-        const json = structureJson(now);
-        let found: Answer;
-        try {
-          found = {
-            evaluated: await props.prover.api.ordinary.structure(json, c.sequent, c.logic, "{}"),
-          };
-        } catch (thrown) {
-          found = { failure: failureOf(thrown) };
-        }
-        const latest = shown()?.now;
-        if (latest && structureJson(latest) === json) {
-          setAnswer(found);
-          setLastEvaluated("evaluated" in found ? found.evaluated : null);
-        }
-      },
-    ),
+        void (async () => {
+          const json = structureJson(now);
+          let found: Answer;
+          try {
+            found = {
+              evaluated: await props.prover.api.ordinary.structure(json, c.sequent, c.logic, "{}"),
+            };
+          } catch (thrown) {
+            found = { failure: failureOf(thrown) };
+          }
+          const latest = shown()?.now;
+          if (latest && structureJson(latest) === json) {
+            setAnswer(found);
+            setLastEvaluated("evaluated" in found ? found.evaluated : null);
+          }
+        })();
+      }),
   );
   const evaluated = () => {
     const a = answer();
@@ -139,7 +141,12 @@ export function StructureView(props: { prover: Prover; ui: Ui }) {
         const elements = () => Array.from({ length: c().now.size }, (_, e) => e);
         let grid!: HTMLFieldSetElement;
         // The grid's columns: the symbols, one per element, and "+".
-        createEffect(() => grid.style.setProperty("--elements", String(c().now.size)));
+        createEffect(
+          () => String(c().now.size),
+          (size) => {
+            grid.style.setProperty("--elements", size);
+          },
+        );
         return (
           <section class="method structure-view" aria-label="Countermodel">
             <fieldset
@@ -361,7 +368,7 @@ function Dot(props: { on: boolean; words: string; named?: boolean; press: () => 
       type="button"
       class="dot"
       data-named={props.named ? "" : undefined}
-      aria-pressed={props.on}
+      aria-pressed={aria(props.on)}
       aria-label={props.words}
       data-tip={props.words}
       onClick={() => props.press()}

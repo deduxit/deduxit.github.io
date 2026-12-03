@@ -9,7 +9,7 @@
  * the math font (`.m-in`).
  */
 
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import type { Calculus } from "../lib/suites";
 import {
   type Form,
@@ -105,15 +105,8 @@ export function symbolField(field: HTMLInputElement, calculus: () => Calculus | 
   field.addEventListener("beforeinput", before);
   field.addEventListener("keydown", key);
   field.addEventListener("pointerdown", leave);
+  // The listeners are the field's own, and go with it.
   field.addEventListener("blur", leave);
-  onCleanup(() => {
-    field.removeEventListener("input", input);
-    field.removeEventListener("compositionend", composed);
-    field.removeEventListener("beforeinput", before);
-    field.removeEventListener("keydown", key);
-    field.removeEventListener("pointerdown", leave);
-    field.removeEventListener("blur", leave);
-  });
 }
 
 /** Inserts a symbol at the field's caret, over its selection, and gives the field the focus. */
@@ -205,13 +198,15 @@ export function SymbolBar(props: {
     props.close();
     props.field()?.focus({ preventScroll: true });
   };
-  const opened = (card: HTMLDivElement) => {
+  let card!: HTMLDivElement;
+  onSettled(() => {
     const anchor = props.anchor();
+    let unanchor = () => {};
     if (anchor && anchored()) {
       anchor.style.setProperty("anchor-name", name);
       card.style.setProperty("position-anchor", name);
-      onCleanup(() => anchor.style.removeProperty("anchor-name"));
-    } else if (anchor) onCleanup(follow(card, anchor, !!props.above));
+      unanchor = () => anchor.style.removeProperty("anchor-name");
+    } else if (anchor) unanchor = follow(card, anchor, !!props.above);
     /** Whether a node is the card's own: the card, its field (as it is now) or its button. */
     const own = (node: Node | null) => {
       const toggle = document.querySelector(`[aria-controls="${props.id}"]`);
@@ -242,16 +237,17 @@ export function SymbolBar(props: {
     };
     document.addEventListener("pointerdown", pressed, true);
     document.addEventListener("keydown", escaped, true);
-    onCleanup(() => {
+    return () => {
+      unanchor();
       document.removeEventListener("pointerdown", pressed, true);
       document.removeEventListener("keydown", escaped, true);
-    });
-  };
+    };
+  });
   return (
     <div
       class="symbols"
       id={props.id}
-      ref={opened}
+      ref={card}
       data-place={props.above ? "above" : "below"}
       role="toolbar"
       aria-label="Symbols"
@@ -267,7 +263,7 @@ export function SymbolBar(props: {
             type="button"
             class="symbol"
             data-rove
-            tabIndex={i() === 0 ? 0 : -1}
+            tabindex={i() === 0 ? 0 : -1}
             aria-label={f.name}
             data-tip={tipOf(f, props.calculus)}
             onMouseDown={(event) => event.preventDefault()}

@@ -8,7 +8,7 @@
  * A screen reader reads the same words as the label's description, so nothing rests on the card.
  */
 
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { hintId, hintNamed, type RuleHint } from "../lib/rules";
 import { Schema } from "./Written";
 import { Words } from "./ui";
@@ -20,6 +20,9 @@ import { Words } from "./ui";
  */
 const [hints, setHints] = createSignal<readonly RuleHint[]>([]);
 const [drawnHints, setDrawnHints] = createSignal<readonly RuleHint[]>([]);
+
+/** The hints of the rules as the drawings name them: what a computation reading drawn labels depends on. */
+export const drawnRules = () => drawnHints();
 
 /** A rule label's hint, as a step or the drawing names it: a run of one rule (`?w*`) is that rule's. */
 const named = (label: string, drawn = false) =>
@@ -67,8 +70,18 @@ export function RuleName(props: { label: string }) {
 
 /** The card, the descriptions and the listeners; once, in the island. */
 export function RuleHints(props: { hints: readonly RuleHint[]; drawn: readonly RuleHint[] }) {
-  createEffect(() => setHints(props.hints));
-  createEffect(() => setDrawnHints(props.drawn));
+  createEffect(
+    () => props.hints,
+    (hints) => {
+      setHints(hints);
+    },
+  );
+  createEffect(
+    () => props.drawn,
+    (drawn) => {
+      setDrawnHints(drawn);
+    },
+  );
   const [open, setOpen] = createSignal<{
     hint: RuleHint;
     at: Element;
@@ -77,7 +90,7 @@ export function RuleHints(props: { hints: readonly RuleHint[]; drawn: readonly R
   } | null>(null);
   let card: HTMLDivElement | undefined;
 
-  onMount(() => {
+  onSettled(() => {
     let touched = false;
     const of = (event: Event) =>
       (event.target as Element | null)?.closest?.("[data-rule-hint]") ?? null;
@@ -139,7 +152,7 @@ export function RuleHints(props: { hints: readonly RuleHint[]; drawn: readonly R
     document.addEventListener("focusin", focused);
     document.addEventListener("focusout", blurred);
     document.addEventListener("keydown", typed, true);
-    onCleanup(() => {
+    return () => {
       document.removeEventListener("pointerover", over);
       document.removeEventListener("pointerout", out);
       document.removeEventListener("pointerdown", pressed, true);
@@ -147,25 +160,23 @@ export function RuleHints(props: { hints: readonly RuleHint[]; drawn: readonly R
       document.removeEventListener("focusin", focused);
       document.removeEventListener("focusout", blurred);
       document.removeEventListener("keydown", typed, true);
-    });
+    };
   });
 
   // A label that leaves the page (a popover closed, a drawing redrawn) takes its hint along.
-  createEffect(() => {
-    const now = open();
+  createEffect(open, (now) => {
     if (!now) return;
     const gone = new MutationObserver(() => {
       if (!now.at.isConnected) setOpen(null);
     });
     gone.observe(document.body, { childList: true, subtree: true });
-    onCleanup(() => gone.disconnect());
+    return () => gone.disconnect();
   });
 
   // Under the label, inside the window; above it where there is no room below. A rule of the
   // popover has its hint beside the popover (right, else left, else above it), so that the hint
   // never covers the rules listed under the one pointed at.
-  createEffect(() => {
-    const now = open();
+  createEffect(open, (now) => {
     if (!now || !card) return;
     const gap = 6;
     const [w, h] = [card.offsetWidth, card.offsetHeight];

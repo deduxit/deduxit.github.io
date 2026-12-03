@@ -1,7 +1,8 @@
 // deduxit © Fabian Lukas Grubmüller 2026
 // Licensed under the EUPL
 
-import { createResource, Show } from "solid-js";
+import { Show } from "solid-js";
+import { asked } from "./asked";
 import { isOrdinary, type OrdinaryOutcome } from "../lib/ordinary";
 import { rootOf } from "../lib/structure";
 import type { Prover } from "./state";
@@ -30,12 +31,12 @@ export function ModelFigure(props: { outcome: OrdinaryOutcome; prover: Prover; u
         found: true,
       },
     });
-    props.ui.setUi({
-      tab: "countermodel",
-      menu: null,
+    props.ui.setUi((s) => {
+      s.tab = "countermodel";
+      s.menu = null;
     });
   };
-  const [drawing] = createResource(
+  const drawing = asked(
     () => props.outcome,
     (outcome) =>
       props.prover.api.ordinary

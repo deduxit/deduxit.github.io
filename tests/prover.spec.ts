@@ -509,6 +509,18 @@ test("a link whose sequent does not parse shows the parse error under the field"
   await expect(page.locator(".caret .at")).toHaveText("*");
 });
 
+test("a link to a sequent in a rule file deduxit ships starts its derivation", async ({ page }) => {
+  await page.goto("/#v=2&u=rules&m=LJ&s=a+%E2%8A%A2+a");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Open goal 1 of 1 in LJ" }),
+  ).toBeVisible();
+  // A formula is no word to check the spelling of.
+  await expect(page.getByRole("textbox", { name: "Sequent" })).toHaveAttribute(
+    "spellcheck",
+    "false",
+  );
+});
+
 test("a link whose session unpacks past the cap loads the sequent alone and says why", async ({
   page,
 }) => {

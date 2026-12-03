@@ -8,8 +8,7 @@
  * the tour's stop.
  */
 
-import { createSignal, For, Show } from "solid-js";
-import { createStore, produce } from "solid-js/store";
+import { createSignal, createStore, For, onFlush, Show } from "solid-js";
 import type { Hint } from "../lib/deduxit";
 import type { Kripke } from "../lib/kripke";
 import type { Root, Signature, Structure } from "../lib/structure";
@@ -181,11 +180,11 @@ export function createUi() {
      */
     tab: View;
     /** The views a visitor added to each proof by "+ view", by the proof's id, beside its proof and net. */
-    added: Readonly<Record<string, readonly Added[]>>;
+    added: Record<string, readonly Added[]>;
     /** How a view works where it has a toggle of its own (a tableau by search or by hand), by proof and view. */
-    ways: Readonly<Record<string, string>>;
+    ways: Record<string, string>;
     /** The step a stepped view shows (a normal form's), by proof and view; absent for its last. */
-    stepAt: Readonly<Record<string, number>>;
+    stepAt: Record<string, number>;
     /** What was just done, said above the bottom box until the next action. */
     notice: Notice | null;
     /** In a compact window, whether the tools' second row (More) is open. */
@@ -195,7 +194,7 @@ export function createUi() {
     /** The model the model view starts from, the sequent it is checked against, and the logic. */
     modelSeed: ModelSeed | null;
     /** The countermodel view `⊭` of each proof that has one open, by the proof's id. */
-    counters: Readonly<Record<string, Counter>>;
+    counters: Record<string, Counter>;
     ladder: Ladder | null;
     live: string;
     /** The tour's stop shown (from 0), or null when no tour runs. */
@@ -244,12 +243,28 @@ export const counterOf = (ui: Ui, proof: string | undefined): Counter | null =>
 
 /** Sets or takes away the countermodel view of a proof. */
 export function setCounter(ui: Ui, proof: string, counter: Counter | null) {
-  // A store merges an object set into it: a key is taken away in place.
-  ui.setUi(
-    "counters",
-    produce((all: Record<string, Counter>) => {
-      if (counter) all[proof] = counter;
-      else delete all[proof];
+  ui.setUi((s) => {
+    if (counter) s.counters[proof] = counter;
+    else delete s.counters[proof];
+  });
+}
+
+/**
+ * A state of an `aria-*` attribute as its text, "true" or "false", or no attribute where the
+ * state does not apply: Solid writes a boolean as an attribute present or absent.
+ */
+export const aria = (on: boolean | undefined) =>
+  on === undefined ? undefined : on ? "true" : "false";
+
+/**
+ * Says what was just done above the bottom box, in an update of its own after the change it
+ * reports: that change's effects take an earlier notice away (`App.tsx`), and would take this
+ * one too if it landed with them.
+ */
+export function notify(ui: Ui, notice: Notice) {
+  onFlush(() =>
+    ui.setUi((s) => {
+      s.notice = notice;
     }),
   );
 }
@@ -306,7 +321,7 @@ export function Why(props: { said: Said; class?: string }) {
         <button
           type="button"
           class="linkish more"
-          aria-expanded={open()}
+          aria-expanded={aria(open())}
           onClick={() => setShown(open() ? null : (props.said.more ?? null))}
         >
           {open() ? "less" : "more"}

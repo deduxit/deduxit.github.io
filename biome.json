@@ -56,7 +56,7 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["solid-js", "solid-js/**"],
+                    "group": ["solid-js", "solid-js/**", "@solidjs/**"],
                     "message": "Solid code goes in .tsx files, where .claude/rules/island.md loads."
                   }
                 ]

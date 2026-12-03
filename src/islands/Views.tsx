@@ -8,8 +8,9 @@
  * linear logic, a proof's λ-term, a view out of date, and the graph of a sequent's views.
  */
 
-import { createEffect, createResource, createSignal, For, type JSX, on, Show } from "solid-js";
-import { produce, unwrap } from "solid-js/store";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createSignal, For, Show, snapshot } from "solid-js";
+import { asked, waiting } from "./asked";
 import { failure, type Failure } from "../lib/deduxit";
 import { ONE_WORLD } from "../lib/kripke";
 import { isOrdinary, type OrdinarySession, type SequentForm, sequentText } from "../lib/ordinary";
@@ -104,7 +105,7 @@ let lastNumber = 0;
 /** A key that changes whenever the proof's session does. */
 export function sessionKey(session: object | null | undefined): string {
   if (!session) return "";
-  const raw = unwrap(session);
+  const raw = snapshot(session);
   let n = sessionNumbers.get(raw);
   if (n === undefined) {
     lastNumber += 1;
@@ -118,7 +119,7 @@ export function sessionKey(session: object | null | undefined): string {
 export function sequentOf(p: Proof | undefined): Added["sequent"] {
   const session = p?.session;
   if (!session || !isOrdinary(session)) return null;
-  return { text: sequentText(session), form: unwrap(session.sequent) };
+  return { text: sequentText(session), form: snapshot(session.sequent) };
 }
 
 /** What a view of a proof is made from now: its sequent as text, or its session's key. */
@@ -146,7 +147,10 @@ export function addView(prover: Prover, ui: Ui, view: View) {
   const p = prover.current();
   if (!p) return;
   if (view === "net") {
-    setUi({ tab: "net", menu: null });
+    setUi((s) => {
+      s.tab = "net";
+      s.menu = null;
+    });
     return;
   }
   if (view === "model") {
@@ -169,26 +173,36 @@ export function addView(prover: Prover, ui: Ui, view: View) {
           past: [],
           future: [],
         });
-      setUi({ tab: "countermodel", menu: null });
+      setUi((s) => {
+        s.tab = "countermodel";
+        s.menu = null;
+      });
       return;
     }
-    if (session && isOrdinary(session) && c.suite === "ordinary")
-      setUi("modelSeed", {
+    if (session && isOrdinary(session) && c.suite === "ordinary") {
+      const seed = {
         model: ONE_WORLD,
         sequent: sequentText(session),
         logic: c.logic,
         found: false,
+      };
+      // Into the seed there is, which the model view keeps its model by: adding the view again
+      // leaves the visitor's model as it is.
+      setUi((s) => {
+        if (s.modelSeed) Object.assign(s.modelSeed, seed);
+        else s.modelSeed = seed;
       });
+    }
   }
   const before = ui.ui.added[p.id] ?? [];
   const entry: Added = { view, source: sourceOf(p, view), sequent: sequentOf(p) };
-  setUi({
-    added: {
+  setUi((s) => {
+    s.added = {
       ...ui.ui.added,
       [p.id]: before.some((a) => a.view === view) ? before : [...before, entry],
-    },
-    tab: view,
-    menu: null,
+    };
+    s.tab = view;
+    s.menu = null;
   });
 }
 
@@ -197,32 +211,23 @@ export function updateView(prover: Prover, ui: Ui, proof: string, view: View) {
   const p = prover.store.proofs.find((q) => q.id === proof);
   if (!p) return;
   const fresh: Added = { view, source: sourceOf(p, view), sequent: sequentOf(p) };
-  ui.setUi(
-    "added",
-    produce((all: Record<string, readonly Added[]>) => {
-      all[proof] = (all[proof] ?? []).map((a) => (a.view === view ? fresh : a));
-    }),
-  );
+  ui.setUi((s) => {
+    s.added[proof] = (s.added[proof] ?? []).map((a) => (a.view === view ? fresh : a));
+  });
   // A tableau by hand starts again from the sequent's lines; a stepped view at its last step.
   if (view === "tableau") startPresses(proof);
-  ui.setUi(
-    "stepAt",
-    produce((all: Record<string, number>) => {
-      delete all[viewKey(proof, view)];
-    }),
-  );
+  ui.setUi((s) => {
+    delete s.stepAt[viewKey(proof, view)];
+  });
 }
 
 /** Records whether a view has steps of its own, which bringing it up to date would lose. */
 export function markSteps(ui: Ui, proof: string, view: View, steps: boolean) {
   const added = addedOf(ui, proof, view);
   if (!added || !!added.steps === steps) return;
-  ui.setUi(
-    "added",
-    produce((all: Record<string, readonly Added[]>) => {
-      all[proof] = (all[proof] ?? []).map((a) => (a.view === view ? { ...a, steps } : a));
-    }),
-  );
+  ui.setUi((s) => {
+    s.added[proof] = (s.added[proof] ?? []).map((a) => (a.view === view ? { ...a, steps } : a));
+  });
 }
 
 /** An entry of the list of views to add: its badge, its name, why it cannot be added, its action. */
@@ -404,14 +409,18 @@ export function addEntry(
     return;
   }
   const p = prover.current();
-  ui.setUi("menu", null);
+  ui.setUi((s) => {
+    s.menu = null;
+  });
   if (!p || !workspace) return;
   void (async () => {
     await workspace.duplicate(p.id);
     const q = prover.current();
     if (q && q.id !== p.id) {
       prover.setBeside(q.id, p.id, "copy");
-      ui.setUi("tab", "tree");
+      ui.setUi((s) => {
+        s.tab = "tree";
+      });
     }
   })();
 }
@@ -462,9 +471,13 @@ export function StaleBar(props: { prover: Prover; ui: Ui; proof: string; view: V
           type="button"
           class="btn btn-primary"
           onClick={() => {
+            // The button's own words, before the view is made again.
+            const again = label() === "Start again";
             updateView(props.prover, props.ui, props.proof, props.view);
-            if (label() === "Start again")
-              props.ui.setUi("notice", { text: "Started again from the proof as it is now." });
+            if (again)
+              props.ui.setUi((s) => {
+                s.notice = { text: "Started again from the proof as it is now." };
+              });
           }}
         >
           <Sign name="update" />
@@ -509,7 +522,7 @@ export function TranslationView(props: {
   stale: boolean;
 }) {
   const words = () => TRANSLATIONS.find((t) => t.key === props.translation) ?? TRANSLATIONS[0];
-  const [answer] = createResource(
+  const answer = asked(
     () => [props.sequent.text, props.translation] as const,
     ([text, translation]) =>
       answered(() =>
@@ -527,7 +540,9 @@ export function TranslationView(props: {
     }
     const opened = await props.prover.open(text, ordinary(c.target));
     if ("problem" in opened) return;
-    props.ui.setUi("live", `${displayed(text)}: opened at the top, in ${logicName(c.target)}.`);
+    props.ui.setUi((s) => {
+      s.live = `${displayed(text)}: opened at the top, in ${logicName(c.target)}.`;
+    });
   };
   return (
     <ViewPanel label={VIEWS[props.translation].name} stale={props.stale}>
@@ -539,11 +554,11 @@ export function TranslationView(props: {
           view={props.translation}
         />
       </Show>
-      <Show when={answer.loading}>
+      <Show when={waiting(answer)}>
         <p class="sub">Translating, and deciding both sequents…</p>
       </Show>
       <Show when={failureIn(answer())}>{(f) => <Refused failure={f()} />}</Show>
-      <Show when={!answer.loading && comparison()}>
+      <Show when={!waiting(answer) && comparison()}>
         {(c) => {
           const said = () => agreementWords(c());
           const target = () => cellName(ordinary(c().target));
@@ -632,7 +647,7 @@ export function EmbeddingView(props: {
   stale: boolean;
 }) {
   const workspace = useWorkspace();
-  const [answer] = createResource(
+  const answer = asked(
     () => [props.sequent.text, props.logic] as const,
     ([text, logic]) => answered(() => embed(props.prover, text, logic)),
   );
@@ -643,11 +658,11 @@ export function EmbeddingView(props: {
       <Show when={props.stale}>
         <StaleBar prover={props.prover} ui={props.ui} proof={props.proof} view="embedding" />
       </Show>
-      <Show when={answer.loading}>
+      <Show when={waiting(answer)}>
         <p class="sub">Embedding…</p>
       </Show>
       <Show when={failureIn(answer())}>{(f) => <Refused failure={f()} />}</Show>
-      <Show when={!answer.loading && made()}>
+      <Show when={!waiting(answer) && made()}>
         {(m) => (
           <>
             <p class="strip translated">
@@ -668,7 +683,10 @@ export function EmbeddingView(props: {
                       );
                       if ("problem" in opened) return;
                     }
-                    props.ui.setUi({ tab: "tree", live: `${m().text}: opened at the top.` });
+                    props.ui.setUi((s) => {
+                      s.tab = "tree";
+                      s.live = `${m().text}: opened at the top.`;
+                    });
                   })()
                 }
               />
@@ -687,7 +705,7 @@ export function EmbeddingView(props: {
 
 /** The finished proof's λ-term, by its suite's call, and "Copy as text" among the tools. */
 export function TermView(props: { prover: Prover; ui: Ui; proof: Proof; stale: boolean }) {
-  const [term] = createResource(
+  const term = asked(
     () => (props.proof.view?.finished ? props.proof.session : undefined),
     async (session) => {
       const call = suite(isOrdinary(session) ? "ordinary" : "linear").term ?? "term";
@@ -702,22 +720,25 @@ export function TermView(props: { prover: Prover; ui: Ui; proof: Proof; stale: b
   const [kept, setKept] = createSignal<string | null>(null);
   const [problem, setProblem] = createSignal<Failure | null>(null);
   createEffect(
-    on(
-      () => [term(), props.stale] as const,
-      ([t, stale]) => {
-        if (stale || !t) return;
-        if ("error" in t) {
-          setProblem(t.error ?? null);
-          setKept(null);
-        } else {
-          setProblem(null);
-          setKept(t.judgement);
-        }
-      },
-    ),
+    () => [term(), props.stale] as const,
+    ([t, stale]) => {
+      if (stale || !t) return;
+      if ("error" in t) {
+        setProblem(t.error ?? null);
+        setKept(null);
+      } else {
+        setProblem(null);
+        setKept(t.judgement);
+      }
+    },
   );
   // The tools' Copy reads the term of the proof shown, which may change under the same view.
-  createEffect(() => termShown.set(props.proof.id, kept));
+  createEffect(
+    () => props.proof.id,
+    (id) => {
+      termShown.set(id, kept);
+    },
+  );
   return (
     <ViewPanel label="λ-term" stale={props.stale}>
       <Show when={props.stale}>
@@ -828,7 +849,10 @@ export function GraphView(props: {
         from: cell.from ?? null,
         open: () => {
           props.prover.activate(cell.proof);
-          props.ui.setUi({ tab: cell.view, menu: null });
+          props.ui.setUi((s) => {
+            s.tab = cell.view;
+            s.menu = null;
+          });
         },
       });
       // The sequents the workspace made from this proof's sequent by a translation, as chips.
@@ -850,7 +874,10 @@ export function GraphView(props: {
             from: key,
             open: () => {
               props.prover.activate(row.tab);
-              props.ui.setUi({ tab: "tree", menu: null });
+              props.ui.setUi((s) => {
+                s.tab = "tree";
+                s.menu = null;
+              });
             },
           });
         }

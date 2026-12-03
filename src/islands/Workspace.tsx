@@ -9,8 +9,15 @@
  * its Undo and Redo take back whole changes by name; the graph is the same list in columns.
  */
 
-import { batch, createContext, createEffect, createMemo, on, useContext } from "solid-js";
-import { createStore } from "solid-js/store";
+import {
+  createContext,
+  createEffect,
+  createMemo,
+  createStore,
+  flush,
+  useContext,
+  untrack,
+} from "solid-js";
 import { failure } from "../lib/deduxit";
 import { prettyModal } from "../lib/modal";
 import { isOrdinary, type OrdinarySession, sequentText } from "../lib/ordinary";
@@ -91,6 +98,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
    * node just remade, whose tab still shows the session before, and with `kept` laid over.
    */
   const work = (kept: ReadonlyMap<number, OrdinarySession> = new Map()) => {
+    // A link made or forgotten just before is applied first: the tabs read are those linked now.
+    // Only the workspace's queued calls ask, never a computation.
+    flush();
     const sessions: Record<string, OrdinarySession> = {};
     for (const [tab, node] of Object.entries(state.tabs)) {
       const session = sessionOf(tab);
@@ -133,10 +143,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
       unlink(tab);
       parked.set(node, tab);
       await act({ name: "unlinking", edits: [{ remove: { node } }] });
-      setUi(
-        "live",
-        `${text} is no longer linked: its tab is now in another suite. Workspace has Undo unlinking.`,
-      );
+      setUi((s) => {
+        s.live = `${text} is no longer linked: its tab is now in another suite. Workspace has Undo unlinking.`;
+      });
     }).catch(said);
   }
 
@@ -145,8 +154,10 @@ export function createWorkspace(prover: Prover, ui: Ui) {
     const doc = state.doc;
     if (doc === null || nodes.length === 0) return;
     const ran = await prover.api.workspace.run(doc, nodes, work(), settings());
-    setState("doc", ran.workspace);
-    await look();
+    setState((s) => {
+      s.doc = ran.workspace;
+    });
+    await look(ran.workspace);
   }
 
   /** The statement a modal tab's decision is made on: the given node above it, as JSON. */
@@ -199,12 +210,13 @@ export function createWorkspace(prover: Prover, ui: Ui) {
     return next;
   };
 
-  /** Reads the view of the document now. */
-  async function look() {
-    const doc = state.doc;
+  /** Reads the view of the document `doc`: the one kept, or one just written, which a read does not see yet. */
+  async function look(doc = state.doc) {
     if (doc === null) return;
     const view = await prover.api.workspace.view(doc, work(), settings());
-    setState("view", view);
+    setState((s) => {
+      s.view = view;
+    });
   }
 
   /**
@@ -226,8 +238,10 @@ export function createWorkspace(prover: Prover, ui: Ui) {
       .map((n) => n.node);
     if (stale.length === 0) return;
     const ran = await prover.api.workspace.run(doc, stale, work(), settings());
-    setState("doc", ran.workspace);
-    await look();
+    setState((s) => {
+      s.doc = ran.workspace;
+    });
+    await look(ran.workspace);
   }
 
   /**
@@ -237,8 +251,10 @@ export function createWorkspace(prover: Prover, ui: Ui) {
   async function act(action: Action, kept?: ReadonlyMap<number, OrdinarySession>) {
     lastClosed = [];
     const answer = await prover.api.workspace.edit(state.doc ?? "", action, work(kept), settings());
-    setState("doc", answer.workspace);
-    await look();
+    setState((s) => {
+      s.doc = answer.workspace;
+    });
+    await look(answer.workspace);
     await remake();
     return answer.made;
   }
@@ -249,8 +265,10 @@ export function createWorkspace(prover: Prover, ui: Ui) {
     if (doc === null) return;
     const computed = await prover.api.workspace.compute(doc, node, "check", work(), settings());
     const accepted = await prover.api.workspace.accept(doc, computed, work(), settings());
-    setState("doc", accepted.workspace);
-    await look();
+    setState((s) => {
+      s.doc = accepted.workspace;
+    });
+    await look(accepted.workspace);
   }
 
   /** The statement of a tab's sequent: its document with its logic and text. */
@@ -292,12 +310,16 @@ export function createWorkspace(prover: Prover, ui: Ui) {
     }
     const modalTab = modalOf(tab);
     if (modalTab) seen.set(tab, modalTab.key);
-    setState("tabs", tab, node);
+    setState((s) => {
+      s.tabs[tab] = node;
+    });
   }
 
   /** Forgets a tab's link, leaving the tab as it is. */
   function unlink(tab: string) {
-    setState("tabs", tab, undefined as unknown as number);
+    setState((s) => {
+      delete s.tabs[tab];
+    });
     seen.delete(tab);
     latest.delete(tab);
   }
@@ -319,7 +341,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
   /** Says a failed workspace call in the status line. */
   const said = (thrown: unknown) => {
     const f = failure(thrown);
-    setUi("live", f ? `The workspace refused: ${f.message}` : "The workspace's call was stopped.");
+    setUi((s) => {
+      s.live = f ? `The workspace refused: ${f.message}` : "The workspace's call was stopped.";
+    });
   };
 
   /** The tabs the last action "closing" took out, while it is the workspace's last action. */
@@ -327,9 +351,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
 
   /** The tabs the visitor closed, each taken out of the workspace in one action. */
   createEffect(
-    on(
-      () => prover.store.proofs.map((p) => p.id),
-      (open) => {
+    () => prover.store.proofs.map((p) => p.id),
+    (open) =>
+      untrack(() => {
         const gone = Object.keys(state.tabs).filter((tab) => !open.includes(tab));
         if (gone.length === 0) return;
         void queued(async () => {
@@ -342,20 +366,17 @@ export function createWorkspace(prover: Prover, ui: Ui) {
             const session = latest.get(tab);
             if (session) kept.set(node, session);
           }
-          batch(() => {
-            for (const tab of gone) {
-              // Parked, so that the close's Undo links the tab again when its node comes back.
-              parked.set(state.tabs[tab] as number, tab);
-              unlink(tab);
-              opened.delete(tab);
-            }
-          });
+          for (const tab of gone) {
+            // Parked, so that the close's Undo links the tab again when its node comes back.
+            parked.set(state.tabs[tab] as number, tab);
+            unlink(tab);
+            opened.delete(tab);
+          }
           await act({ name: "closing", edits }, kept);
           lastClosed = gone;
         }).catch(said);
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   /**
@@ -365,13 +386,13 @@ export function createWorkspace(prover: Prover, ui: Ui) {
    * workspace, since its sequent is another tab's to change. Steps keep the tab's latest session.
    */
   createEffect(
-    on(
-      () =>
-        Object.keys(state.tabs).map((tab) => {
-          const session = sessionOf(tab);
-          return [tab, session] as const;
-        }),
-      (tabs) => {
+    () =>
+      Object.keys(state.tabs).map((tab) => {
+        const session = sessionOf(tab);
+        return [tab, session] as const;
+      }),
+    (tabs) =>
+      untrack(() => {
         for (const [tab, session] of tabs) {
           if (!session) continue;
           const key = keyOf(session);
@@ -404,10 +425,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
                 { name: "unlinking", edits: [{ remove: { node } }] },
                 before ? new Map([[node, before]]) : undefined,
               );
-              setUi(
-                "live",
-                `${displayed(text)} is no longer linked: its sequent was made from another tab. Workspace has Undo unlinking.`,
-              );
+              setUi((s) => {
+                s.live = `${displayed(text)} is no longer linked: its sequent was made from another tab. Workspace has Undo unlinking.`;
+              });
             }).catch(said);
             continue;
           }
@@ -429,12 +449,14 @@ export function createWorkspace(prover: Prover, ui: Ui) {
               before ? new Map([[node, before]]) : undefined,
             );
             const stale = outOfDate(rows());
-            if (stale > 0) setUi("live", changeWords(stale, state.view?.undo ?? null));
+            if (stale > 0)
+              setUi((s) => {
+                s.live = changeWords(stale, state.view?.undo ?? null);
+              });
           }).catch(said);
         }
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   /**
@@ -445,9 +467,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
    * another suite.
    */
   createEffect(
-    on(
-      () => Object.keys(state.tabs).map((tab) => [tab, modalOf(tab)?.key ?? null] as const),
-      (tabs) => {
+    () => Object.keys(state.tabs).map((tab) => [tab, modalOf(tab)?.key ?? null] as const),
+    (tabs) =>
+      untrack(() => {
         for (const [tab, key] of tabs) {
           const modalTab = modalOf(tab);
           const before = seen.get(tab);
@@ -467,10 +489,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
               unlink(tab);
               parked.set(node, tab);
               await act({ name: "unlinking", edits: [{ remove: { node } }] });
-              setUi(
-                "live",
-                `${prettyModal(modalTab.text)} is no longer linked: its sequent was another tab's. Workspace has Undo unlinking.`,
-              );
+              setUi((s) => {
+                s.live = `${prettyModal(modalTab.text)} is no longer linked: its sequent was another tab's. Workspace has Undo unlinking.`;
+              });
             }).catch(said);
             continue;
           }
@@ -483,12 +504,14 @@ export function createWorkspace(prover: Prover, ui: Ui) {
             await runNodes([node]);
             await followStatements();
             const stale = outOfDate(rows());
-            if (stale > 0) setUi("live", changeWords(stale, state.view?.undo ?? null));
+            if (stale > 0)
+              setUi((s) => {
+                s.live = changeWords(stale, state.view?.undo ?? null);
+              });
           }).catch(said);
         }
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   const rows = createMemo((): Row[] => (state.view ? rowsOf(state.view, state.tabs) : []));
@@ -501,12 +524,16 @@ export function createWorkspace(prover: Prover, ui: Ui) {
     if (state.undoing !== null) return;
     // The name as pressed: the view names the next action once the change is read.
     const name = (forward ? state.view?.redo : state.view?.undo) ?? "";
-    setState("undoing", { redo: forward, name });
+    setState((s) => {
+      s.undoing = { redo: forward, name };
+    });
     await queued(async () => {
       const doc = state.doc;
       if (doc === null) return;
       const answer = await prover.api.workspace.undo(doc, work(), settings(), forward);
-      setState("doc", answer.workspace);
+      setState((s) => {
+        s.doc = answer.workspace;
+      });
       // A tab parked by an earlier Undo or change whose node is back is linked again.
       const open = new Set(prover.store.proofs.map((p) => p.id));
       for (const [key, session] of Object.entries(answer.sessions)) {
@@ -520,10 +547,12 @@ export function createWorkspace(prover: Prover, ui: Ui) {
         await prover.showOrdinarySession(tab, session);
         seen.set(tab, keyOf(session));
         latest.set(tab, session);
-        setState("tabs", tab, node);
+        setState((s) => {
+          s.tabs[tab] = node;
+        });
       }
       // A parked modal tab whose decision is back is linked again, showing that statement.
-      await look();
+      await look(answer.workspace);
       for (const [node, tab] of Array.from(parked.entries())) {
         if (!isModalNode(node)) continue;
         parked.delete(node);
@@ -533,7 +562,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
         const read = JSON.parse(above) as { system?: string; text?: string };
         seen.set(tab, `${read.system ?? "K"}\n${read.text ?? ""}`);
         await prover.showModalStatement(tab, above);
-        setState("tabs", tab, node);
+        setState((s) => {
+          s.tabs[tab] = node;
+        });
       }
       // Each tab first shows the session the change brought back, then the view is read with it.
       const byNode = new Map(Object.entries(state.tabs).map(([tab, node]) => [node, tab]));
@@ -569,23 +600,28 @@ export function createWorkspace(prover: Prover, ui: Ui) {
         parked.delete(n.node);
         await openNode(n.node, (n.value as OrdinarySession).logic);
       }
-      if (answer.name) setUi("live", `${forward ? "Redone" : "Undone"}: ${answer.name}.`);
+      if (answer.name)
+        setUi((s) => {
+          s.live = `${forward ? "Redone" : "Undone"}: ${answer.name}.`;
+        });
       if (rows().length === 0) reset();
     })
       .catch(said)
-      .finally(() => setState("undoing", null));
+      .finally(() =>
+        setState((s) => {
+          s.undoing = null;
+        }),
+      );
   };
 
   /** Forgets the workspace when no linked tab is left: the page is as before the first link. */
   function reset() {
-    batch(() => {
-      setState({
-        doc: null,
-        tabs: {},
-        view: null,
-        running: null,
-        undoing: null,
-      });
+    setState((s) => {
+      s.doc = null;
+      s.tabs = {};
+      s.view = null;
+      s.running = null;
+      s.undoing = null;
     });
     seen.clear();
     latest.clear();
@@ -648,14 +684,13 @@ export function createWorkspace(prover: Prover, ui: Ui) {
         const source = sessionOf(tab);
         const target_ = opened ? sessionOf(opened) : null;
         if (source && target_)
-          setUi(
-            "live",
-            `${displayed(sequentText(target_))} was made from ${displayed(sequentText(source))} by ${
+          setUi((s) => {
+            s.live = `${displayed(sequentText(target_))} was made from ${displayed(sequentText(source))} by ${
               state.view?.nodes.find((n) => n.node === translated)
                 ? translationName(translation)
                 : "a translation"
-            }.`,
-          );
+            }.`;
+          });
       }).catch(said),
 
     /**
@@ -716,7 +751,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
           if (join.edits.length > 0) link(tab, made[1] as number);
           await runNodes(join.edits.length > 0 ? [made[1] as number, copy] : [copy]);
           await openModalNode(copy);
-          setUi("live", `${prettyModal(modalTab.text)}: a copy opened on a new tab.`);
+          setUi((s) => {
+            s.live = `${prettyModal(modalTab.text)}: a copy opened on a new tab.`;
+          });
           return;
         }
         const session = sessionOf(tab);
@@ -734,7 +771,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
         });
         if (join.edits.length > 0) link(tab, made[1] as number);
         await openNode(made[at] as number, session.logic);
-        setUi("live", `${displayed(sequentText(session))}: a copy opened on a new tab.`);
+        setUi((s) => {
+          s.live = `${displayed(sequentText(session))}: a copy opened on a new tab.`;
+        });
       }).catch(said),
 
     /** Start again: the row's proof made anew from its sequent now; Undo brings the old one back. */
@@ -742,7 +781,9 @@ export function createWorkspace(prover: Prover, ui: Ui) {
       queued(async () => {
         if (state.view?.nodes.find((n) => n.node === row.node)?.operation === "modal.decide") {
           // A modal tab's decision is made again on the statement above it, which the tab shows.
-          setState("running", row.node);
+          setState((s) => {
+            s.running = row.node;
+          });
           try {
             await runNodes([row.node]);
             const above = statementAbove(row.node);
@@ -752,14 +793,20 @@ export function createWorkspace(prover: Prover, ui: Ui) {
               await prover.showModalStatement(row.tab, above);
             }
             prover.activate(row.tab);
-            setUi("live", "Decided again.");
+            setUi((s) => {
+              s.live = "Decided again.";
+            });
           } finally {
-            setState("running", null);
+            setState((s) => {
+              s.running = null;
+            });
             await look();
           }
           return;
         }
-        setState("running", row.node);
+        setState((s) => {
+          s.running = row.node;
+        });
         remade.add(row.node);
         try {
           await act({ name: "restart", edits: [{ restart: { node: row.node } }] });
@@ -770,10 +817,14 @@ export function createWorkspace(prover: Prover, ui: Ui) {
             await prover.showOrdinarySession(row.tab, value);
           }
           prover.activate(row.tab);
-          setUi("live", "Started again. Workspace has Undo restart.");
+          setUi((s) => {
+            s.live = "Started again. Workspace has Undo restart.";
+          });
         } finally {
           remade.delete(row.node);
-          setState("running", null);
+          setState((s) => {
+            s.running = null;
+          });
           await look();
         }
       }).catch(said),
@@ -809,8 +860,10 @@ export function createWorkspace(prover: Prover, ui: Ui) {
     arrive: (document: string, shown: number) =>
       queued(async () => {
         const opened = await prover.api.workspace.open(document, settings());
-        setState({ doc: opened });
-        await look();
+        setState((s) => {
+          s.doc = opened;
+        });
+        await look(opened);
         await remake();
         let tab: string | null = null;
         for (const n of state.view?.nodes ?? []) {
@@ -844,11 +897,15 @@ export function createWorkspace(prover: Prover, ui: Ui) {
     /** Makes a line's check. */
     check: (node: number) =>
       queued(async () => {
-        setState("running", node);
+        setState((s) => {
+          s.running = node;
+        });
         try {
           await checkNode(node);
         } finally {
-          setState("running", null);
+          setState((s) => {
+            s.running = null;
+          });
         }
       }).catch(said),
   };

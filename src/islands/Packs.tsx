@@ -12,18 +12,19 @@
  * answers.
  */
 
+import { Portal } from "@solidjs/web";
 import {
   createContext,
   createEffect,
-  createResource,
   createSignal,
+  flush,
   For,
-  on,
   Show,
+  snapshot,
   useContext,
+  untrack,
 } from "solid-js";
-import { Portal } from "solid-js/web";
-import { unwrap } from "solid-js/store";
+import { asked } from "./asked";
 import { writePackLink } from "../lib/link";
 import { type Model, prettyModal } from "../lib/modal";
 import { prettyOrdinary } from "../lib/ordinary";
@@ -41,7 +42,7 @@ import { calculusOf, markLabel, markOf, parameterOf } from "../lib/suites";
 import { pretty } from "../lib/words";
 import { Sign } from "./Signs";
 import { NO_LIMITS, type Proof, type Prover } from "./state";
-import type { Ui } from "./ui";
+import { aria, type Ui } from "./ui";
 
 /** The browser's storage, where it may be used. */
 const storage = (): Storage | null => {
@@ -84,9 +85,9 @@ const calculusMark = (p: Problem): string => {
 function answerOf(proof: Proof): Answer {
   if (proof.calculus.suite === "modal") {
     const model = proof.modal?.model;
-    return model ? { model: unwrap(model), world: proof.modal?.world ?? null } : null;
+    return model ? { model: snapshot(model), world: proof.modal?.world ?? null } : null;
   }
-  return proof.session ? { session: unwrap(proof.session) } : null;
+  return proof.session ? { session: snapshot(proof.session) } : null;
 }
 
 /**
@@ -138,21 +139,22 @@ export function createPacks(prover: Prover, view: Ui) {
   const isProblem = (id: string | null | undefined) => !!id && indexOf(id) >= 0;
 
   // The pack's limits, asked by the prover at every action that would break one.
-  createEffect(() => {
-    const o = open();
-    prover.restrict(
-      o
-        ? {
-            fixed: (id) => {
-              const at = o.tabs.indexOf(id);
-              const p = prover.store.proofs.find((q) => q.id === id);
-              if (at < 0 || !p || (!p.session && !p.modal?.statement)) return null;
-              return `This is problem ${String(at + 1)} of the pack: its sequent and calculus are fixed. A new sequent takes another.`;
-            },
-          }
-        : NO_LIMITS,
-    );
-  });
+  createEffect(open, (o) =>
+    untrack(() => {
+      prover.restrict(
+        o
+          ? {
+              fixed: (id) => {
+                const at = o.tabs.indexOf(id);
+                const p = prover.store.proofs.find((q) => q.id === id);
+                if (at < 0 || !p || (!p.session && !p.modal?.statement)) return null;
+                return `This is problem ${String(at + 1)} of the pack: its sequent and calculus are fixed. A new sequent takes another.`;
+              },
+            }
+          : NO_LIMITS,
+      );
+    }),
+  );
 
   /** Each problem's answer: its open tab's, else the one kept. */
   const answers = (): Answer[] => {
@@ -166,9 +168,9 @@ export function createPacks(prover: Prover, view: Ui) {
 
   // The answers kept in the browser as they change, under the pack's code.
   createEffect(
-    on(
-      () => JSON.stringify(answers()),
-      (text) => {
+    () => JSON.stringify(answers()),
+    (text) =>
+      untrack(() => {
         const o = open();
         if (!o) return;
         try {
@@ -176,9 +178,8 @@ export function createPacks(prover: Prover, view: Ui) {
         } catch {
           // A full or closed storage keeps nothing: the work stays on its tabs for this visit.
         }
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   /** Opens problem `at` on a tab of its own, from its kept answer where there is one. */
@@ -221,10 +222,16 @@ export function createPacks(prover: Prover, view: Ui) {
     const code = await packCode(pack);
     kept = given ? [...given] : keptAnswers(code, pack.problems.length);
     setOpen({ pack, code, tabs: pack.problems.map(() => null) });
+    // Open before its problems are, which read it.
+    flush();
     for (let at = 0; at < pack.problems.length; at++) await openProblem(at);
     const first = open()?.tabs[0];
     if (first) prover.activate(first);
-    view.setUi({ packPage: true, menu: null, tab: "tree" });
+    view.setUi((s) => {
+      s.packPage = true;
+      s.menu = null;
+      s.tab = "tree";
+    });
   }
 
   /** Shows problem `at`: its tab, or a new one where it was closed. */
@@ -236,7 +243,11 @@ export function createPacks(prover: Prover, view: Ui) {
       const opened = await openProblem(at);
       if (opened) prover.activate(opened);
     }
-    view.setUi({ packPage: false, menu: null, tab: "tree" });
+    view.setUi((s) => {
+      s.packPage = false;
+      s.menu = null;
+      s.tab = "tree";
+    });
   }
 
   /**
@@ -250,11 +261,17 @@ export function createPacks(prover: Prover, view: Ui) {
       id && prover.store.proofs.some((p) => p.id === id) ? [prover.closeChip(id)] : [],
     );
     setOpen(null);
-    view.setUi("packPage", false);
+    view.setUi((s) => {
+      s.packPage = false;
+    });
     return () => {
       for (const back of backs.reverse()) back();
       setOpen(o);
-      view.setUi({ packPage: true, menu: null, tab: "tree" });
+      view.setUi((s) => {
+        s.packPage = true;
+        s.menu = null;
+        s.tab = "tree";
+      });
     };
   }
 
@@ -305,7 +322,7 @@ export function PackChip(props: { packs: Packs; prover: Prover; ui: Ui; close: (
               class="chip pack-chip"
               data-rove=""
               data-pack=""
-              aria-selected={chosen()}
+              aria-selected={aria(chosen())}
               aria-keyshortcuts={chosen() ? "W Delete" : "Delete"}
               tabindex={chosen() ? 0 : -1}
               aria-label={`${titleOf(o().pack)}, ${count()}, course pack, ${props.packs.done()} of ${o().pack.problems.length} done`}
@@ -316,7 +333,13 @@ export function PackChip(props: { packs: Packs; prover: Prover; ui: Ui; close: (
                 event.preventDefault();
                 props.close();
               }}
-              onClick={() => setUi({ packPage: true, menu: null, tab: "tree" })}
+              onClick={() =>
+                setUi((s) => {
+                  s.packPage = true;
+                  s.menu = null;
+                  s.tab = "tree";
+                })
+              }
             >
               <Sign name="pack" class="pack-sign" />
               <span class="chip-text">
@@ -425,7 +448,7 @@ export function PackForm(props: { prover: Prover; ui: Ui }) {
       ? { pack: PACK_VERSION, title: title().trim(), search: true, problems }
       : null;
   };
-  const [made] = createResource(
+  const made = asked(
     () => pack() ?? undefined,
     async (p) => {
       const text = packText(p);
@@ -435,7 +458,11 @@ export function PackForm(props: { prover: Prover; ui: Ui }) {
       };
     },
   );
-  const say = (words: string) => props.ui.setUi({ notice: { text: words }, live: words });
+  const say = (words: string) =>
+    props.ui.setUi((s) => {
+      s.notice = { text: words };
+      s.live = words;
+    });
   async function copy(text: string | undefined, what: string) {
     if (!text) return say("Choose at least one problem.");
     try {
@@ -465,7 +492,7 @@ export function PackForm(props: { prover: Prover; ui: Ui }) {
           <span class="ex-label">Title</span>
           <input
             class="field pk-title-in"
-            maxLength={120}
+            maxlength={120}
             placeholder="Week 3: implication"
             value={title()}
             onInput={(event) => setTitle(event.currentTarget.value)}

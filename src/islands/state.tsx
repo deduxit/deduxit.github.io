@@ -8,8 +8,7 @@
  * and call these actions; nothing else changes it.
  */
 
-import { batch, createMemo, createSignal } from "solid-js";
-import { createStore, produce, unwrap } from "solid-js/store";
+import { createMemo, createSignal, createStore, flush, onFlush, snapshot } from "solid-js";
 import { type Api, createApi } from "../lib/api";
 import {
   assumptionsJson,
@@ -747,7 +746,9 @@ export const NO_LIMITS: Limits = { fixed: () => null };
 const PACK_SAYS = (sentence: string): Said => ({ keyword: "Course pack", sentence });
 
 export function createProver(say: (text: string) => void = () => undefined) {
-  const [pending, setPending] = createSignal(0);
+  // How many worker calls are under way; a view asks from inside its answer's computation
+  // (`asked`), so the count is written there too.
+  const [pending, setPending] = createSignal(0, { ownedWrite: true });
   const api: Api = createApi(setPending);
   const [store, setStore] = createStore<{ proofs: Proof[]; active: string | null }>({
     proofs: [],
@@ -785,7 +786,9 @@ export function createProver(say: (text: string) => void = () => undefined) {
   };
   /** Keeps what the marking said of a proof's sequent; with no proof, its chip and cell say so. */
   const rooted = (id: string, said: Marked) => {
-    setRoots(id, said);
+    setRoots((r) => {
+      r[id] = said;
+    });
     if (said === "none")
       update(id, (q) => {
         q.verdict ??= {
@@ -811,16 +814,23 @@ export function createProver(say: (text: string) => void = () => undefined) {
    * nothing (and answers undefined); its buttons and keys wait on `busy`.
    */
   let running: Promise<unknown> = Promise.resolve();
+  /** Whether an action runs: the guard's own lock, which a second action in the same frame reads at once. */
+  let acting = false;
   const guard =
     <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R | undefined> => {
-      if (busy()) return undefined;
+      if (acting) return undefined;
+      acting = true;
       setBusy(true);
+      // An action reads the proofs as its caller left them: what the caller wrote just before
+      // (a proof added, its text set) is applied first.
+      flush();
       const now = run(...args);
       running = now.catch(() => undefined);
       try {
         return await now;
       } finally {
+        acting = false;
         setBusy(false);
       }
     };
@@ -828,7 +838,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
   const queued =
     <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R | undefined> => {
-      while (busy()) await running;
+      while (acting) await running;
       return guard(run)(...args);
     };
 
@@ -929,10 +939,15 @@ export function createProver(say: (text: string) => void = () => undefined) {
         : a,
     );
 
-  const update = (id: string, change: (p: Proof) => void) => {
-    const at = index(id);
-    if (at >= 0) setStore("proofs", at, produce(change));
-  };
+  /**
+   * Changes proof `id` in place. The proof is found in the draft, which holds the writes not yet
+   * applied, so a proof added in the same frame is found too.
+   */
+  const update = (id: string, change: (p: Proof) => void) =>
+    setStore((s) => {
+      const p = s.proofs.find((q) => q.id === id);
+      if (p) change(p);
+    });
 
   /** The goal the actions act on: the active one if still open, else the first open one. */
   const activeGoal = (p: Proof | undefined = current()): number | undefined => {
@@ -973,7 +988,21 @@ export function createProver(say: (text: string) => void = () => undefined) {
     }
   }
 
+  /**
+   * Stores the open proofs once the writes made so far have landed (a read right after a write
+   * still sees the old value), once however often it is asked in one frame.
+   */
+  let saving = false;
   function save() {
+    if (saving) return;
+    saving = true;
+    onFlush(() => {
+      saving = false;
+      persist();
+    });
+  }
+
+  function persist() {
     const shelf: Shelf = {
       version: 2,
       active: store.active,
@@ -1285,6 +1314,8 @@ export function createProver(say: (text: string) => void = () => undefined) {
         q.calculus = calculus;
         q.custom ??= customWork(calculus);
       });
+      // The rule file is read off the proof as just written.
+      flush();
       await startCustom(id, text);
       return;
     }
@@ -1495,7 +1526,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
    * deduxit's start of the proof's sequent without a step; undefined where deduxit refuses it.
    */
   async function rootOf(q: Proof): Promise<readonly GoalFormula[] | undefined> {
-    const session = unwrap(q.session);
+    const session = snapshot(q.session);
     if (!session) return undefined;
     const key = `${q.id} ${JSON.stringify(session.sequent)}`;
     const known = sequentsShown.get(key);
@@ -1882,10 +1913,9 @@ export function createProver(say: (text: string) => void = () => undefined) {
         input: p.input,
         beside: { of: actions.chipOf(id), kind: "calculus" },
       };
-      const at = index(id);
-      batch(() => {
-        setStore("proofs", (all) => [...all.slice(0, at + 1), steps, ...all.slice(at + 1)]);
-        setStore("active", steps.id);
+      setStore((s) => {
+        s.proofs.splice(s.proofs.findIndex((q) => q.id === id) + 1, 0, steps);
+        s.active = steps.id;
       });
       showCustom(steps.id, started.value);
       save();
@@ -1969,7 +1999,7 @@ export function createProver(say: (text: string) => void = () => undefined) {
       actions.setSettings({ invertible: on });
       if (!on) return;
       for (const p of store.proofs) {
-        if (!p.session || p.view?.finished || !invertibleOn(p.id)) continue;
+        if (!p.session || p.view?.finished) continue;
         const o = ordinaryOf(p);
         if (o) {
           const done = await attempt(() => api.ordinary.invertAll(o.session, ordinaryJson()));
@@ -2002,24 +2032,29 @@ export function createProver(say: (text: string) => void = () => undefined) {
         const result = await attempt(() => api.ordinary.view(o.session, settings));
         if (result.ok) views.set(p.id, asView(result.value));
       }
-      batch(() => {
-        actions.setSettings({ structural });
-        for (const [id, view] of views) update(id, (q) => (q.view = view));
-      });
+      actions.setSettings({ structural });
+      for (const [id, view] of views) update(id, (q) => (q.view = view));
     }),
 
     /**
      * Changes settings and stores them for the next visit; with `visitOnly`, the change holds for
      * this visit alone, the values before it are what is stored, until the visitor sets them.
      */
-    setSettings(change: Partial<Settings>, visitOnly = false) {
-      const now = storedSettings();
-      for (const key of Object.keys(change) as (keyof Settings)[]) {
-        if (!visitOnly) delete lent[key];
-        else if (!(key in lent)) Object.assign(lent, { [key]: now[key] });
-      }
-      const next = { ...now, ...change };
-      setSettingsSignal(next);
+    setSettings(
+      change: Partial<Settings> | ((now: Settings) => Partial<Settings>),
+      visitOnly = false,
+    ) {
+      // The updater sees a change made earlier in the same frame, which a read does not yet.
+      let next = storedSettings();
+      setSettingsSignal((now) => {
+        const changed = typeof change === "function" ? change(now) : change;
+        for (const key of Object.keys(changed) as (keyof Settings)[]) {
+          if (!visitOnly) delete lent[key];
+          else if (!(key in lent)) Object.assign(lent, { [key]: now[key] });
+        }
+        next = { ...now, ...changed };
+        return next;
+      });
       try {
         // The search's flat fields are the shown proof's logic's: `search` holds them each.
         const {
@@ -2038,8 +2073,9 @@ export function createProver(say: (text: string) => void = () => undefined) {
 
     /** Changes the search's defaults of one logic (Settings, "Search"), stored for the next visit. */
     setSearch(logic: SearchLogic, change: Partial<SearchDefaults>) {
-      const search = storedSettings().search;
-      actions.setSettings({ search: { ...search, [logic]: { ...search[logic], ...change } } });
+      actions.setSettings(({ search }) => ({
+        search: { ...search, [logic]: { ...search[logic], ...change } },
+      }));
     },
 
     /** At the page's start: sets the last visit's proofs aside, to be restored. */
@@ -2054,12 +2090,13 @@ export function createProver(say: (text: string) => void = () => undefined) {
      */
     leave() {
       if (busy()) api.cancel();
-      save();
+      // Stored now, under this visit's key, before the new visit takes its place.
+      persist();
       visit = freshId();
       setLastCalculus(FIRST);
-      batch(() => {
-        setStore("proofs", []);
-        setStore("active", null);
+      setStore((s) => {
+        s.proofs = [];
+        s.active = null;
       });
       actions.begin();
     },
@@ -2068,9 +2105,9 @@ export function createProver(say: (text: string) => void = () => undefined) {
     restore() {
       const shelf = aside();
       if (!shelf) return;
-      batch(() => {
+      setStore((s) => {
         for (const stored of shelf.proofs) {
-          if (store.proofs.some((p) => p.id === stored.id || isOpen(p, stored))) continue;
+          if (s.proofs.some((p) => p.id === stored.id || isOpen(p, stored))) continue;
           const proof: Proof = {
             ...blank(stored.calculus),
             id: stored.id,
@@ -2089,31 +2126,37 @@ export function createProver(say: (text: string) => void = () => undefined) {
               ? { ...stored.custom, view: null, checked: null, problem: null, goal: null }
               : customWork(stored.calculus),
           };
-          setStore("proofs", (all) => [
-            ...all.filter((p) => p.session || p.custom?.session || p.input.trim()),
+          s.proofs = [
+            ...s.proofs.filter((p) => p.session || p.custom?.session || p.input.trim()),
             proof,
-          ]);
+          ];
         }
-        setStore("active", shelf.active ?? store.proofs[0]?.id ?? null);
+        s.active = shelf.active ?? s.proofs[0]?.id ?? null;
       });
       dropAside(storage());
       setAsideShelf(undefined);
-      for (const p of store.proofs)
-        if ((p.session && !p.view) || (p.custom?.session && !p.custom.view))
-          void actions.refresh(p.id);
-        else if (
-          ((p.modal && !p.modal.statement) ||
-            (p.lambda && !p.lambda.statement && !p.lambda.illTyped)) &&
-          p.input.trim()
-        )
-          void actions.submit(p.id);
+      // Read once the proofs restored are in the store.
+      onFlush(() => {
+        for (const p of store.proofs)
+          if ((p.session && !p.view) || (p.custom?.session && !p.custom.view))
+            void actions.refresh(p.id);
+          else if (
+            ((p.modal && !p.modal.statement) ||
+              (p.lambda && !p.lambda.statement && !p.lambda.illTyped)) &&
+            p.input.trim()
+          )
+            void actions.submit(p.id);
+      });
       save();
     },
 
     /** Takes out of the proofs to restore those open already (a link's). */
     prune() {
-      if (!aside()) return;
-      setAsideShelf(dropAside(storage(), (stored) => !store.proofs.some((p) => isOpen(p, stored))));
+      // The updater sees a restore made just before, which leaves nothing aside.
+      setAsideShelf(
+        (shelf) =>
+          shelf && dropAside(storage(), (stored) => !store.proofs.some((p) => isOpen(p, stored))),
+      );
     },
 
     discard() {
@@ -2152,16 +2195,30 @@ export function createProver(say: (text: string) => void = () => undefined) {
       if (result.ok) update(id, (q) => (q.view = result.value));
     },
 
+    /** Opens a new proof with the sequent field where none is open, counting those just opened. */
+    keepOne() {
+      const proof = blank(lastCalculus());
+      setStore((s) => {
+        if (s.proofs.length > 0) return;
+        s.proofs.push(proof);
+        s.active = proof.id;
+      });
+    },
+
     /** Opens a new proof with the sequent field. */
     add(): string {
       const proof = blank(lastCalculus());
-      setStore("proofs", (all) => [...all, proof]);
-      setStore("active", proof.id);
+      setStore((s) => {
+        s.proofs.push(proof);
+        s.active = proof.id;
+      });
       return proof.id;
     },
 
     activate(id: string) {
-      setStore("active", id);
+      setStore((s) => {
+        s.active = id;
+      });
     },
 
     /** The proof whose chip a proof is shown under: the one it is beside, else itself. */
@@ -2189,35 +2246,42 @@ export function createProver(say: (text: string) => void = () => undefined) {
      * where they were, for the notice's Undo.
      */
     closeChip(chip: string): () => void {
-      const closed = actions.members(chip).map((p) => ({
-        proof: structuredClone(unwrap(p)) as Proof,
-        at: index(p.id),
-      }));
-      const active = store.active;
-      const ids = new Set(closed.map((c) => c.proof.id));
-      const before = new Set(store.proofs.map((p) => p.id));
-      batch(() => {
+      let closed: { proof: Proof; at: number }[] = [];
+      let active: string | null = null;
+      let before = new Set<string>();
+      let empty = false;
+      // All read in the draft, which holds a close made just before (a pack's chips close in one
+      // go): the chip's proofs as `members` and `chipOf` find them, where they stand.
+      setStore((s) => {
+        const chipIn = (id: string) => {
+          const of = s.proofs.find((q) => q.id === id)?.beside?.of;
+          return of && s.proofs.some((q) => q.id === of) ? of : id;
+        };
+        closed = s.proofs.flatMap((p, at) =>
+          p.id === chip || chipIn(p.id) === chip
+            ? [{ proof: structuredClone(snapshot(p)) as Proof, at }]
+            : [],
+        );
+        active = s.active;
+        before = new Set(s.proofs.map((p) => p.id));
+        const ids = new Set(closed.map((c) => c.proof.id));
         const first = closed[0]?.at ?? 0;
-        setStore("proofs", (all) => all.filter((p) => !ids.has(p.id)));
-        if (active && ids.has(active))
-          setStore("active", store.proofs[Math.max(0, first - 1)]?.id ?? null);
-        if (store.proofs.length === 0) actions.add();
+        s.proofs = s.proofs.filter((p) => !ids.has(p.id));
+        if (active && ids.has(active)) s.active = s.proofs[Math.max(0, first - 1)]?.id ?? null;
+        empty = s.proofs.length === 0;
       });
+      if (empty) actions.add();
       save();
       return () => {
-        batch(() => {
-          // An empty sequent the close left in their place gives way to them.
-          setStore("proofs", (all) => {
-            // Only the empty sequent the close itself left gives way.
-            const kept = all.filter((p) => before.has(p.id) || p.session || p.input.trim());
-            const back = [...kept];
-            for (const c of closed)
-              if (!back.some((p) => p.id === c.proof.id))
-                back.splice(Math.min(c.at, back.length), 0, c.proof);
-            return back;
-          });
-          const live = (id: string | null) => !!id && store.proofs.some((p) => p.id === id);
-          setStore("active", live(active) ? active : live(store.active) ? store.active : chip);
+        setStore((s) => {
+          // Only the empty sequent the close itself left gives way to them.
+          const back = s.proofs.filter((p) => before.has(p.id) || p.session || p.input.trim());
+          for (const c of closed)
+            if (!back.some((p) => p.id === c.proof.id))
+              back.splice(Math.min(c.at, back.length), 0, c.proof);
+          s.proofs = back;
+          const live = (id: string | null) => !!id && back.some((p) => p.id === id);
+          s.active = live(active) ? active : live(s.active) ? s.active : chip;
         });
         save();
       };
@@ -2225,12 +2289,14 @@ export function createProver(say: (text: string) => void = () => undefined) {
 
     /** Closes a proof's tab; the page always keeps one. */
     remove(id: string) {
-      const at = index(id);
-      batch(() => {
-        setStore("proofs", (all) => all.filter((p) => p.id !== id));
-        if (store.active === id) setStore("active", store.proofs[Math.max(0, at - 1)]?.id ?? null);
-        if (store.proofs.length === 0) actions.add();
+      let empty = false;
+      setStore((s) => {
+        const at = s.proofs.findIndex((p) => p.id === id);
+        if (at >= 0) s.proofs.splice(at, 1);
+        if (s.active === id) s.active = s.proofs[Math.max(0, at - 1)]?.id ?? null;
+        empty = s.proofs.length === 0;
       });
+      if (empty) actions.add();
       save();
     },
 
@@ -2330,6 +2396,8 @@ export function createProver(say: (text: string) => void = () => undefined) {
           q.editing = true;
           q.custom = customWork(calculus);
         });
+        // The rule file is read off the proof as just written.
+        flush();
         if (calculus.suite === "rules") await fileFor(id);
         return;
       }
@@ -2392,10 +2460,12 @@ export function createProver(say: (text: string) => void = () => undefined) {
         const q = current();
         if (q && q.id !== id) {
           // Beside the proof it was opened from, a view of the same sequent in that chip's rail.
-          setStore("proofs", (all) => {
-            const moved = all.filter((x) => x.id !== q.id);
-            moved.splice(at + 1, 0, q);
-            return moved;
+          setStore((s) => {
+            const [moved] = s.proofs.splice(
+              s.proofs.findIndex((x) => x.id === q.id),
+              1,
+            );
+            if (moved) s.proofs.splice(at + 1, 0, moved);
           });
           actions.setBeside(q.id, id, "calculus");
         }
@@ -2410,7 +2480,9 @@ export function createProver(say: (text: string) => void = () => undefined) {
         if (steps === 0) q.engines = {};
       });
       // What the marking said of the sequent held in the calculus before.
-      setRoots(produce((r) => void delete r[id]));
+      setRoots((r) => {
+        delete r[id];
+      });
       show(id, kept.played, kept.played.view.goals[0]?.goal ?? 0);
       save();
       return steps > 0 ? { kept: steps } : undefined;
@@ -2453,6 +2525,8 @@ export function createProver(say: (text: string) => void = () => undefined) {
           q.custom = customWork(into);
           q.input = text;
         });
+        // The rule file is read off the proof as just written.
+        flush();
         if (BUILT_IN.includes(into.calculus)) await startCustom(id, text);
         return { kind: "sequent" };
       }
@@ -2954,7 +3028,9 @@ export function createProver(say: (text: string) => void = () => undefined) {
         let invertible: Set<number> | undefined;
         if (invertibleOn(p.id)) {
           invertible = new Set(p.view?.invertible ?? []);
-          for (const key of Object.keys(p.engines)) {
+          for (const [key, engine] of Object.entries(p.engines)) {
+            // The marks `dropApart` takes off are still read here, until its write lands.
+            if (engine === APART) continue;
             const at = goalAt(o.session, key === "" ? [] : key.split(".").map(Number));
             if (at !== undefined) invertible.delete(at);
           }
@@ -3315,13 +3391,13 @@ export function createProver(say: (text: string) => void = () => undefined) {
      * names none (a cut, a search's graft) or deduxit's replay did not reach it.
      */
     async principals(p: Proof): Promise<(string | null)[]> {
-      const session = unwrap(p.session);
+      const session = snapshot(p.session);
       if (!session) return [];
       if (isOrdinary(session)) {
         const found = await attempt(() => api.ordinaryPrincipals(session, ordinaryJson()));
         return found.ok ? found.value : session.history.map(() => null);
       }
-      const view = unwrap(p.view);
+      const view = snapshot(p.view);
       const todo = actionsOf(session, view?.cuts, view);
       const found = await attempt(() => api.principals(session, todo, replaying()));
       // Each eigenvariable, written by its step's path, takes the letter this session gave it.
@@ -3612,7 +3688,9 @@ export function createProver(say: (text: string) => void = () => undefined) {
           const decided = decidedOf(answer.value.outcome.verdict);
           const said =
             decided === "proved" ? "proof" : decided === "unprovable" ? "none" : "unknown";
-          setMarks(key, said);
+          setMarks((m) => {
+            m[key] = said;
+          });
           if (g.goal === 0) rooted(id, said);
         }
       }

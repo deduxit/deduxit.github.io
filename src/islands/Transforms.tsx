@@ -7,7 +7,9 @@
  * is the formula with its three checks.
  */
 
-import { createEffect, createResource, createSignal, For, type JSX, on, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createSignal, For, Show } from "solid-js";
+import { asked, waiting } from "./asked";
 import { type Failure, failure as failureOf } from "../lib/deduxit";
 import { formulaTexts, type SequentForm } from "../lib/ordinary";
 import {
@@ -23,7 +25,7 @@ import {
 import { ModelFigure } from "./Countermodel";
 import type { Prover } from "./state";
 import { Sign } from "./Signs";
-import type { Ui } from "./ui";
+import { aria, type Ui } from "./ui";
 
 /** deduxit's answer: what it gave, or what it refused. */
 export type Answer<T> = { readonly value: T } | { readonly failure: Failure };
@@ -77,17 +79,17 @@ export function InterpolantPanel(props: {
   /** The first part chosen, or null for Craig's split, the formulas left of ⊢. */
   const [chosen, setChosen] = createSignal<Partition | null>(null);
   createEffect(
-    on(
-      () => props.sequent.text,
-      () => setChosen(null),
-      { defer: true },
-    ),
+    () => props.sequent.text,
+    () => {
+      setChosen(null);
+    },
+    { defer: true },
   );
   const partition = (): Partition | undefined => {
     const s = sequent();
     return s ? (chosen() ?? hypotheses(s.form)) : undefined;
   };
-  const [answer] = createResource(
+  const answer = asked(
     () => {
       const s = sequent();
       const p = partition();
@@ -112,7 +114,7 @@ export function InterpolantPanel(props: {
       <button
         type="button"
         class="tf-part m"
-        aria-pressed={inFirst(part.side, part.k)}
+        aria-pressed={aria(inFirst(part.side, part.k))}
         onClick={() => move(part.side, part.k)}
       >
         {/* Its name is "Part 1 a ∧ b": the visible number and formula, as words. */}
@@ -136,12 +138,12 @@ export function InterpolantPanel(props: {
           {(index, k) => <Part side="right" k={k()} index={index} />}
         </For>
       </fieldset>
-      <section class="tf-answer" aria-busy={answer.loading} aria-label="The interpolant">
-        <Show when={answer.loading}>
+      <section class="tf-answer" aria-busy={aria(waiting(answer))} aria-label="The interpolant">
+        <Show when={waiting(answer)}>
           <p class="sub">Deciding the sequent, and checking the interpolant…</p>
         </Show>
         <Show when={failureIn(answer())}>{(f) => <Refused failure={f()} />}</Show>
-        <Show when={!answer.loading && found()}>
+        <Show when={!waiting(answer) && found()}>
           {(i) => <InterpolantView found={i()} prover={props.prover} ui={props.ui} />}
         </Show>
       </section>

@@ -11,7 +11,8 @@
  * page: deduxit runs in its worker.
  */
 
-import { createResource, For, Show } from "solid-js";
+import { For, Show } from "solid-js";
+import { asked } from "./asked";
 import { type Marks, missingArrow, ONE_WORLD } from "../lib/kripke";
 import {
   CONDITION_WORDS,
@@ -116,7 +117,7 @@ function Decided(props: { prover: Prover; openCounter: () => void }) {
   const outcome = () => work()?.outcome ?? null;
   const system = () => outcome()?.system ?? "";
   const font = () => props.prover.settings().stageFont;
-  const [drawing] = createResource(
+  const drawing = asked(
     () => outcome() ?? undefined,
     (decided) =>
       props.prover.api.modal

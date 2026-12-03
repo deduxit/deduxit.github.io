@@ -5,7 +5,7 @@
   "compilerOptions": {
     "types": ["node"],
     "jsx": "preserve",
-    "jsxImportSource": "solid-js",
+    "jsxImportSource": "@solidjs/web",
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "paths": {

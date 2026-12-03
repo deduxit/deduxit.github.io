@@ -8,17 +8,18 @@
  * tools' or Ctrl+Z, takes the last press back.
  */
 
+import type { JSX } from "@solidjs/web";
 import {
   createEffect,
   createMemo,
-  createResource,
   createSignal,
   For,
-  type JSX,
   Match,
   Show,
   Switch,
+  untrack,
 } from "solid-js";
+import { asked } from "./asked";
 import { failure } from "../lib/deduxit";
 import {
   closed,
@@ -35,7 +36,7 @@ import { rootOf } from "../lib/structure";
 import { reviewWords, type TableauReview } from "../lib/written";
 import type { Prover } from "./state";
 import { setCounter, type Ui } from "./ui";
-import { markSteps } from "./Views";
+import { addedOf, markSteps } from "./Views";
 
 /** The lines pressed in each proof's tableau by hand, in order, kept for the visit. */
 const [presses, setPresses] = createSignal<Readonly<Record<string, readonly number[]>>>({});
@@ -68,10 +69,20 @@ export function HandTableauView(props: {
   const hand = createMemo((): Hand => replay(form(), pressesOf(props.proof)));
   const [said, setSaid] = createSignal("");
   // Presses are the view's own steps: bringing it up to date would lose them.
-  createEffect(() =>
-    markSteps(props.ui, props.proof, "tableau", pressesOf(props.proof).length > 0),
+  createEffect(
+    // The view's entry is read too, so that one made again is marked again.
+    () =>
+      [
+        props.proof,
+        pressesOf(props.proof).length > 0,
+        addedOf(props.ui, props.proof, "tableau"),
+      ] as const,
+    ([proof, steps]) =>
+      untrack(() => {
+        markSteps(props.ui, proof, "tableau", steps);
+      }),
   );
-  const [review] = createResource(
+  const review = asked(
     () => [written(form(), hand()), props.sequent.text] as const,
     async ([text, sequent]) => {
       try {
@@ -217,7 +228,9 @@ export function HandTableauView(props: {
                     found: true,
                   },
                 });
-                props.ui.setUi({ tab: "countermodel" });
+                props.ui.setUi((s) => {
+                  s.tab = "countermodel";
+                });
               }}
             >
               Check its countermodel

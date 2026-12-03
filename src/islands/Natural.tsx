@@ -14,8 +14,18 @@
  * natural deduction proof is kept for the visit while the tab's sequent stays the same.
  */
 
-import { createEffect, createMemo, createResource, createSignal, For, on, Show } from "solid-js";
-import { createStore } from "solid-js/store";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createStore,
+  For,
+  Show,
+  snapshot,
+  untrack,
+} from "solid-js";
+import { aria } from "./ui";
+import { asked } from "./asked";
 import {
   type CustomGoal,
   type CustomHinted,
@@ -87,6 +97,14 @@ function hintWords(step: CustomHinted | undefined): string {
 
 /** Every tab's proof, by the tab and its sequent: kept while the visitor looks at other views. */
 const [works, setWorks] = createStore<Record<string, Work>>({});
+/** Sets fields of the work kept under `k` and keeps the others; a work not kept yet is the fields given. */
+function setWork(k: string, change: Partial<Work>) {
+  setWorks((all) => {
+    const now = all[k];
+    if (now) Object.assign(now, change);
+    else all[k] = change as Work;
+  });
+}
 /** The drawing the visitor chose, the same for every proof: the toggles' "Natural" or "Fitch". */
 export const [layout, setLayout] = createSignal<Layout>("tree");
 
@@ -116,7 +134,7 @@ export function naturalSteps(p: Proof): number {
 export function putNatural(p: Proof, played: CustomPlayed) {
   const q = problemOfProof(p);
   if (!q) return;
-  setWorks(keyOf(p, q), {
+  setWork(keyOf(p, q), {
     problem: q,
     played,
     goal: null,
@@ -163,18 +181,18 @@ export function NaturalView(props: { prover: Prover }) {
   const [busy, setBusy] = createSignal(false);
 
   // A sequent shown for the first time starts its proof.
-  createEffect(
-    on(key, (k) => {
+  createEffect(key, (k) =>
+    untrack(() => {
       const q = problem();
       if (!k || !q || works[k]) return;
-      setWorks(k, { problem: q, played: null, goal: null, said: null, checked: false });
+      setWork(k, { problem: q, played: null, goal: null, said: null, checked: false });
       api()
         .start(q.calculus, q.goal, JSON.stringify(q.assumptions), settings())
         // A lesson may have put its worked proof here meanwhile: that stays.
         .then((played) => {
-          if (!works[k]?.played) setWorks(k, "played", played);
+          if (!works[k]?.played) setWork(k, { played });
         })
-        .catch((thrown) => setWorks(k, "said", failureOf(thrown).message));
+        .catch((thrown) => setWork(k, { said: failureOf(thrown).message }));
     }),
   );
 
@@ -190,7 +208,7 @@ export function NaturalView(props: { prover: Prover }) {
     setBusy(true);
     try {
       const answer = await call(session);
-      setWorks(k, {
+      setWork(k, {
         played: { session: answer.session, view: answer.view },
         goal: next(answer) ?? works[k]?.goal ?? null,
         said: null,
@@ -199,14 +217,14 @@ export function NaturalView(props: { prover: Prover }) {
       return null;
     } catch (thrown) {
       const failed = failureOf(thrown);
-      if (failed.code !== "step_needs") setWorks(k, "said", words(failed.message));
+      if (failed.code !== "step_needs") setWork(k, { said: words(failed.message) });
       return failed;
     } finally {
       setBusy(false);
     }
   }
 
-  const [drawing] = createResource(
+  const drawing = asked(
     () => {
       const session = work()?.played?.session;
       return session
@@ -242,8 +260,11 @@ export function NaturalView(props: { prover: Prover }) {
       );
       if (failed) return;
     }
-    setWorks(k, "closes", (c) => (c ?? []).filter((x) => x.to <= target));
-    setWorks(k, { goal: reopened ?? works[k]?.goal ?? null, note: null, hint: null });
+    setWorks((all) => {
+      const w = all[k];
+      if (w) w.closes = (w.closes ?? []).filter((x) => x.to <= target);
+    });
+    setWork(k, { goal: reopened ?? works[k]?.goal ?? null, note: null, hint: null });
   }
 
   /** Lets the search close a goal; what it found, when it did not, stays said at the goal. */
@@ -257,7 +278,7 @@ export function NaturalView(props: { prover: Prover }) {
     try {
       const answer = await api().close(session, at, settings());
       if (!answer.view.goals.some((g) => g.goal === at)) {
-        setWorks(k, {
+        setWork(k, {
           played: { session: answer.session, view: answer.view },
           goal: answer.view.goals[0]?.goal ?? null,
           said: null,
@@ -279,10 +300,10 @@ export function NaturalView(props: { prover: Prover }) {
               tone: "warn" as Tone,
             }
           : ordinaryVerdict(answer.outcome);
-        setWorks(k, { note: { goal: at, ...said }, hint: null });
+        setWork(k, { note: { goal: at, ...said }, hint: null });
       }
     } catch (thrown) {
-      setWorks(k, "said", failureOf(thrown).message);
+      setWork(k, { said: failureOf(thrown).message });
     } finally {
       setBusy(false);
     }
@@ -297,7 +318,7 @@ export function NaturalView(props: { prover: Prover }) {
     try {
       const answer = await api().hint(session, at, settings());
       const step = answer.steps[0];
-      setWorks(k, {
+      setWork(k, {
         hint: {
           goal: at,
           words: step ? hintWords(step) : ordinaryVerdict(answer.outcome).sentence,
@@ -305,7 +326,7 @@ export function NaturalView(props: { prover: Prover }) {
         },
       });
     } catch (thrown) {
-      setWorks(k, "said", failureOf(thrown).message);
+      setWork(k, { said: failureOf(thrown).message });
     } finally {
       setBusy(false);
     }
@@ -322,7 +343,7 @@ export function NaturalView(props: { prover: Prover }) {
       (a) => ("opened" in a ? ((a.opened as number[])[0] ?? null) : null),
     );
     const k = key();
-    if (!failed && k) setWorks(k, { hint: null, note: null });
+    if (!failed && k) setWork(k, { hint: null, note: null });
   }
 
   /**
@@ -354,7 +375,7 @@ export function NaturalView(props: { prover: Prover }) {
         }
         if (!answer) break;
         taken += steps - target;
-        setWorks(k, {
+        setWork(k, {
           played: { session: answer.session, view: answer.view },
           closes: (w.closes ?? []).filter((x) => x.to <= target),
         });
@@ -368,11 +389,11 @@ export function NaturalView(props: { prover: Prover }) {
         }
       }
     } catch (thrown) {
-      setWorks(k, "said", failureOf(thrown).message);
+      setWork(k, { said: failureOf(thrown).message });
     } finally {
       setBusy(false);
     }
-    setWorks(k, {
+    setWork(k, {
       goal: found ?? works[k]?.goal ?? null,
       hint: null,
       checked: false,
@@ -395,26 +416,28 @@ export function NaturalView(props: { prover: Prover }) {
 
   // The marking: each open goal asked of the search within a small budget, once per its lines
   // and formula; a goal with no proof is marked.
+  async function mark(session: CustomSession) {
+    for (const g of goals()) {
+      const at = markKey(name(), g);
+      if (marks[at] !== undefined) continue;
+      setMarks((m) => {
+        m[at] = "unknown";
+      });
+      const asked = await api()
+        .hint(session, g.goal, JSON.stringify({ limits: { work: MARK_BUDGET } }))
+        .catch(() => null);
+      const verdict = asked?.outcome.verdict;
+      setMarks((m) => {
+        m[at] = verdict === "valid" ? "proof" : verdict === "not_valid" ? "none" : "unknown";
+      });
+    }
+  }
   createEffect(
-    on(
-      () => [work()?.played?.session, props.prover.settings().marking] as const,
-      async ([session, marking]) => {
-        if (!session || !marking) return;
-        for (const g of goals()) {
-          const at = markKey(name(), g);
-          if (marks[at] !== undefined) continue;
-          setMarks(at, "unknown");
-          const asked = await api()
-            .hint(session, g.goal, JSON.stringify({ limits: { work: MARK_BUDGET } }))
-            .catch(() => null);
-          const verdict = asked?.outcome.verdict;
-          setMarks(
-            at,
-            verdict === "valid" ? "proof" : verdict === "not_valid" ? "none" : "unknown",
-          );
-        }
-      },
-    ),
+    () => [work()?.played?.session, props.prover.settings().marking] as const,
+    ([session, marking]) => {
+      // The session as it is now, a plain copy the worker's call reads.
+      if (session && marking) void mark(snapshot(session));
+    },
   );
   /** Whether the marking found that a goal has no proof. */
   const unprovable = (g: CustomGoal) => marks[markKey(name(), g)] === "none";
@@ -425,14 +448,14 @@ export function NaturalView(props: { prover: Prover }) {
     if (!k || !session) return;
     try {
       await api().check(session, settings());
-      setWorks(k, "checked", true);
+      setWork(k, { checked: true });
     } catch (thrown) {
-      setWorks(k, "said", failureOf(thrown).message);
+      setWork(k, { said: failureOf(thrown).message });
     }
   }
 
   return (
-    <section class="method custom natural" aria-label="Natural deduction" aria-busy={busy()}>
+    <section class="method custom natural" aria-label="Natural deduction" aria-busy={aria(busy())}>
       <p class="method-verdict">
         Natural deduction derives a formula from assumptions one rule at a time: an introduction
         rule builds a connective, an elimination rule uses one.
@@ -517,10 +540,10 @@ export function NaturalView(props: { prover: Prover }) {
                       <button
                         type="button"
                         class="btn"
-                        aria-pressed={g.goal === goal()?.goal}
+                        aria-pressed={aria(g.goal === goal()?.goal)}
                         onClick={() => {
                           const k = key();
-                          if (k) setWorks(k, "goal", g.goal);
+                          if (k) setWork(k, { goal: g.goal });
                         }}
                       >
                         Goal {String(at() + 1)}: {g.sequent}
@@ -624,15 +647,13 @@ function GoalSteps(props: {
   const forwardFields = lastField();
   const [typo, setTypo] = createSignal<string | null>(null);
   createEffect(
-    on(
-      () => [props.session, props.goal.goal] as const,
-      () => {
-        setGiving(null);
-        setForwardGiving(null);
-      },
-    ),
+    () => [props.session, props.goal.goal] as const,
+    () => {
+      setGiving(null);
+      setForwardGiving(null);
+    },
   );
-  const [judged] = createResource(
+  const judged = asked(
     () => (props.session ? ([props.session, props.goal.goal] as const) : undefined),
     ([session, at]) =>
       api()
@@ -719,7 +740,7 @@ function GoalSteps(props: {
           type="button"
           class="goal-act nd-q"
           aria-label="?, this goal: its actions"
-          aria-expanded={menu()}
+          aria-expanded={aria(menu())}
           onClick={() => setMenu(!menu())}
         >
           ?
@@ -833,7 +854,7 @@ function GoalSteps(props: {
         <button
           type="button"
           class="seg-b"
-          aria-pressed={way() === "backwards"}
+          aria-pressed={aria(way() === "backwards")}
           data-tip="Apply a rule to the goal: its premises become goals"
           onClick={() => setWay("backwards")}
         >
@@ -842,7 +863,7 @@ function GoalSteps(props: {
         <button
           type="button"
           class="seg-b"
-          aria-pressed={way() === "forwards"}
+          aria-pressed={aria(way() === "forwards")}
           data-tip="Apply a rule to lines in force: its conclusion becomes a new line"
           onClick={() => setWay("forwards")}
         >
@@ -940,7 +961,7 @@ function GoalSteps(props: {
               class="field"
               inputmode="numeric"
               autocomplete="off"
-              spellcheck={false}
+              spellcheck="false"
               placeholder="2, 3"
               value={cited()}
               onInput={(event) => setCited(event.currentTarget.value)}
@@ -957,7 +978,7 @@ function GoalSteps(props: {
                       <input
                         ref={(el) => symbolField(el, () => FORMULAS)}
                         class="field m-in"
-                        spellcheck={false}
+                        spellcheck="false"
                         autocomplete="off"
                         onInput={(event) => {
                           const value = event.currentTarget.value;
@@ -1030,7 +1051,7 @@ function Give(props: {
             <input
               ref={(el) => symbolField(el, () => FORMULAS)}
               class="field m-in"
-              spellcheck={false}
+              spellcheck="false"
               autocomplete="off"
               onInput={(event) =>
                 props.set({ ...props.giving.values, [needed]: event.currentTarget.value })

@@ -14,14 +14,14 @@ import {
   createEffect,
   createMemo,
   createRenderEffect,
-  createResource,
   createSignal,
   For,
-  on,
-  onCleanup,
-  onMount,
+  onFlush,
+  onSettled,
   Show,
+  untrack,
 } from "solid-js";
+import { asked } from "./asked";
 import { APART, engineLabel } from "../lib/engines";
 import { keyAction } from "../lib/keys";
 import { type Box, spread } from "../lib/gap";
@@ -55,9 +55,10 @@ import { LambdaPanel } from "./Lambda";
 import { ModalCountermodel, ModalPanel } from "./Modal";
 import { type Method, MethodView } from "./Methods";
 import { NaturalView } from "./Natural";
-import { hinted } from "./RuleHint";
+import { drawnRules, hinted } from "./RuleHint";
 import { SymbolsDisclosure, symbolField } from "./Symbols";
 import {
+  aria,
   compact,
   type Counter,
   counterOf,
@@ -202,7 +203,6 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   const [hits, setHits] = createSignal<Hit[]>([]);
   const [goalHits, setGoalHits] = createSignal<GoalHit[]>([]);
   const [cutHits, setCutHits] = createSignal<CutHit[]>([]);
-  const [labelHits, setLabelHits] = createSignal<LabelHit[]>([]);
   /** The cut chooser's formula as typed, and what deduxit said of it. */
   const [cutText, setCutText] = createSignal("");
   /** The cut formula's field, which its symbols insert into. */
@@ -217,7 +217,6 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   let byHand = false;
   const [problem, setProblem] = createSignal<string | null>(null);
   const [glide, setGlide] = createSignal(false);
-  let sequence = 0;
   /** A rule's digit typed while the popover was still asking deduxit. */
   let typedEarly: number | undefined;
   let shownProof: string | undefined;
@@ -262,124 +261,130 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
 
   // A new drawing whenever the session, the tab or the proof changes.
   createEffect(
-    on(
-      () =>
-        [
-          proof()?.session,
-          proof()?.view,
-          ui.tab,
-          props.prover.store.active,
-          props.prover.settings().net,
-          props.prover.settings().netLook,
-          props.prover.settings().stageFont,
-          props.prover.settings().twoSided,
-          props.prover.settings().structural,
-          elimOn(props.prover, props.ui),
-          proof()?.elim.tree?.reached,
-          proof()?.elim.tree?.shown,
-          proof()?.elim.net?.reached,
-          proof()?.elim.net?.shown,
-        ] as const,
-      async ([session, v, tab, , netDrawing, look, font, twoSided]) => {
-        const mine = ++sequence;
-        if (!session || !v) {
-          host.replaceChildren();
-          hostSession = undefined;
-          setHits([]);
-          setGoalHits([]);
-          return;
-        }
-        const finished = v.finished && v.net === null;
-        const net =
-          finished &&
-          (tab === "net" || (tab === "elim" && elimOn(props.prover, props.ui) === "net"));
-        // The elimination is drawn on its own view, CE; the proof's view keeps the proof.
-        const eliminating = tab === "elim" ? (proof()?.elim[net ? "net" : "tree"] ?? null) : null;
-        let svg: string;
-        try {
-          if (eliminating) {
-            const drawing = elimDrawing(eliminating);
-            if (drawing === null) {
-              const refused = eliminating.reached.refused?.message;
-              throw new Error(
-                JSON.stringify({
-                  code: "page",
-                  kind: "refused",
-                  message: refused ?? "This step was not drawn: the drawings took their bound.",
-                }),
+    () =>
+      [
+        proof()?.session,
+        proof()?.view,
+        ui.tab,
+        props.prover.store.active,
+        props.prover.settings().net,
+        props.prover.settings().netLook,
+        props.prover.settings().stageFont,
+        props.prover.settings().twoSided,
+        props.prover.settings().structural,
+        elimOn(props.prover, props.ui),
+        proof()?.elim.tree?.reached,
+        proof()?.elim.tree?.shown,
+        proof()?.elim.net?.reached,
+        proof()?.elim.net?.shown,
+      ] as const,
+    ([session, v, tab, , netDrawing, look, font, twoSided]) =>
+      untrack(() => {
+        // A drawing a later change overtakes is dropped.
+        let current = true;
+        void (async () => {
+          if (!session || !v) {
+            host.replaceChildren();
+            hostSession = undefined;
+            setHits([]);
+            setGoalHits([]);
+            return;
+          }
+          const finished = v.finished && v.net === null;
+          const net =
+            finished &&
+            (tab === "net" || (tab === "elim" && elimOn(props.prover, props.ui) === "net"));
+          // The elimination is drawn on its own view, CE; the proof's view keeps the proof.
+          const eliminating = tab === "elim" ? (proof()?.elim[net ? "net" : "tree"] ?? null) : null;
+          let svg: string;
+          try {
+            if (eliminating) {
+              const drawing = elimDrawing(eliminating);
+              if (drawing === null) {
+                const refused = eliminating.reached.refused?.message;
+                throw new Error(
+                  JSON.stringify({
+                    code: "page",
+                    kind: "refused",
+                    message: refused ?? "This step was not drawn: the drawings took their bound.",
+                  }),
+                );
+              }
+              svg = drawing;
+            } else if (isOrdinary(session)) {
+              svg = await props.prover.api.ordinary.draw(
+                session,
+                ordinaryDrawSettings(props.prover.settings()),
               );
+            } else {
+              // An intuitionistic proof's net is its essential net.
+              const settings = drawSettings(
+                props.prover.settings().budget,
+                session.mode.startsWith("intuitionistic"),
+                netDrawing,
+                look,
+                font,
+                twoSided,
+              );
+              svg = net
+                ? await props.prover.api.drawNet(session, settings)
+                : await props.prover.api.draw(session, settings);
             }
-            svg = drawing;
-          } else if (isOrdinary(session)) {
-            svg = await props.prover.api.ordinary.draw(
-              session,
-              ordinaryDrawSettings(props.prover.settings()),
-            );
-          } else {
-            // An intuitionistic proof's net is its essential net.
-            const settings = drawSettings(
-              props.prover.settings().budget,
-              session.mode.startsWith("intuitionistic"),
-              netDrawing,
-              look,
-              font,
-              twoSided,
-            );
-            svg = net
-              ? await props.prover.api.drawNet(session, settings)
-              : await props.prover.api.draw(session, settings);
+          } catch (thrown) {
+            if (!current) return;
+            host.replaceChildren();
+            hostSession = undefined;
+            setHits([]);
+            setGoalHits([]);
+            setCutHits([]);
+            setProblem(failure(thrown instanceof Error ? thrown.message : thrown).message);
+            return;
           }
-        } catch (thrown) {
-          if (mine !== sequence) return;
-          host.replaceChildren();
-          hostSession = undefined;
-          setHits([]);
-          setGoalHits([]);
-          setCutHits([]);
-          setProblem(failure(thrown instanceof Error ? thrown.message : thrown).message);
-          return;
-        }
-        if (mine !== sequence) return;
-        setProblem(null);
-        const hadFocus =
-          stage.contains(document.activeElement) || document.activeElement === document.body;
-        host.innerHTML = svg;
-        hostSession = session;
-        decorate(net);
-        // A net is drawn larger than its derivation, the compact net smaller
-        // than the one with its formulas, and a look may add rows: each is
-        // fitted afresh.
-        const kind = `${net ? `net-${netDrawing}-${JSON.stringify(look)}` : "tree"}${eliminating ? "-cut" : ""}`;
-        // A proof just finished is fitted whole, since nothing is left to work on.
-        const fresh =
-          shownProof !== props.prover.store.active ||
-          shownKind !== kind ||
-          (v.finished && !shownComplete);
-        shownComplete = v.finished;
-        shownProof = props.prover.store.active ?? undefined;
-        shownKind = kind;
-        if (fresh) fitView();
-        else {
-          // A step can leave the active goal's formulas narrower than a control (a
-          // narrower font's more often): zoom in to the floor, unless the visitor zoomed by hand.
-          const k = floor();
-          if (!byHand && k > camera().k) {
-            const c = camera();
-            const at = { x: stage.clientWidth / 2, y: stage.clientHeight / 2 };
-            move({ k, x: at.x - ((at.x - c.x) * k) / c.k, y: at.y - ((at.y - c.y) * k) / c.k });
+          if (!current) return;
+          setProblem(null);
+          const hadFocus =
+            stage.contains(document.activeElement) || document.activeElement === document.body;
+          host.innerHTML = svg;
+          hostSession = session;
+          decorate(net);
+          // A net is drawn larger than its derivation, the compact net smaller
+          // than the one with its formulas, and a look may add rows: each is
+          // fitted afresh.
+          const kind = `${net ? `net-${netDrawing}-${JSON.stringify(look)}` : "tree"}${eliminating ? "-cut" : ""}`;
+          // A proof just finished is fitted whole, since nothing is left to work on.
+          const fresh =
+            shownProof !== props.prover.store.active ||
+            shownKind !== kind ||
+            (v.finished && !shownComplete);
+          shownComplete = v.finished;
+          shownProof = props.prover.store.active ?? undefined;
+          shownKind = kind;
+          if (fresh) fitView();
+          else {
+            // A step can leave the active goal's formulas narrower than a control (a
+            // narrower font's more often): zoom in to the floor, unless the visitor zoomed by hand.
+            const k = floor();
+            if (!byHand && k > camera().k) {
+              const c = camera();
+              const at = { x: stage.clientWidth / 2, y: stage.clientHeight / 2 };
+              move({ k, x: at.x - ((at.x - c.x) * k) / c.k, y: at.y - ((at.y - c.y) * k) / c.k });
+            }
+            // Measured once the zoom has landed and the world's transform follows it.
+            onFlush(() => bringIntoView());
           }
-          bringIntoView();
-        }
-        setDrawn((n) => n + 1);
-        if (hadFocus && !net) {
-          queueMicrotask(() =>
-            stage
-              .querySelector<HTMLButtonElement>(".fb[data-active]")
-              ?.focus({ preventScroll: true }),
-          );
-        }
-      },
-    ),
+          setDrawn((n) => n + 1);
+          if (hadFocus && !net) {
+            queueMicrotask(() =>
+              stage
+                .querySelector<HTMLButtonElement>(".fb[data-active]")
+                ?.focus({ preventScroll: true }),
+            );
+          }
+        })();
+        return () => {
+          current = false;
+        };
+      }),
   );
 
   /**
@@ -392,8 +397,11 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
       ? `.fb[data-goal="${had.dataset["goal"]}"][data-position="${had.dataset["position"]}"]`
       : null;
     setHits(next);
-    if (at && !had?.isConnected)
-      stage.querySelector<HTMLElement>(at)?.focus({ preventScroll: true });
+    // Once the buttons are laid anew: the one that had the focus may be gone.
+    onFlush(() => {
+      if (at && !had?.isConnected)
+        stage.querySelector<HTMLElement>(at)?.focus({ preventScroll: true });
+    });
   }
 
   /** Marks the open goals, the active one and the search's inferences, and lays the buttons over the formulas. */
@@ -526,9 +534,9 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
    * turns into the drawing's own pixels. It can differ from the camera's: an effect that reads
    * the camera may run before the world's transform follows it, and a glide is under way.
    */
-  function rendered(): number {
+  function rendered(k = camera().k): number {
     const width = host.offsetWidth;
-    return width > 0 ? host.getBoundingClientRect().width / width : camera().k;
+    return width > 0 ? host.getBoundingClientRect().width / width : k;
   }
 
   /**
@@ -539,11 +547,16 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
    * a fitted drawing on a phone sets its labels closer than that, and overlapping buttons hid
    * each other's taps.
    */
-  function labelTargets(formulas: readonly Box[], cuts: readonly Box[]): LabelHit[] {
-    if (ui.tab === "net" || !host.firstChild) return [];
+  function labelTargets(
+    formulas: readonly Box[],
+    cuts: readonly Box[],
+    tab: string,
+    k: number,
+  ): LabelHit[] {
+    if (tab === "net" || !host.firstChild) return [];
     const origin = host.getBoundingClientRect();
-    const at = rendered();
-    const least = token("--size-button") / camera().k;
+    const at = rendered(k);
+    const least = token("--size-button") / k;
     const found: { label: string; step: number; ink: Box }[] = [];
     for (const group of host.querySelectorAll("g[id]")) {
       if (!/^i\d+$/.test(group.id)) continue;
@@ -577,16 +590,22 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     return found.map((f, i) => ({ label: f.label, step: f.step, ...(boxes[i] as Box) }));
   }
   // Whenever the formulas' or the cuts' buttons are laid again, so are the labels'.
-  createEffect(() => {
-    setLabelHits(labelTargets(hits(), cutHits()));
-  });
+  // They are read off the drawing in the page, so after it is laid.
+  const [labelHits, setLabelHits] = createSignal<LabelHit[]>([]);
+  createEffect(
+    () => [hits(), cutHits(), ui.tab, camera().k, drawnRules()] as const,
+    ([formulas, cuts, tab, k]) => {
+      // The hints are read again by name, a read the compute made already.
+      setLabelHits(untrack(() => labelTargets(formulas, cuts, tab, k)));
+    },
+  );
   // A drawing fitted to a small stage can set its rule labels so close that a label's button,
   // cut at half the gap to its neighbour, is under a target's least size (WCAG 2.2, 2.5.8): zoom
   // in until each is a target high and wide, unless the visitor zoomed by hand.
   createEffect(
-    on(
-      labelHits,
-      (labels) => {
+    labelHits,
+    (labels) =>
+      untrack(() => {
         if (byHand || labels.length === 0) return;
         const target = token("--spacing-target");
         const c = camera();
@@ -605,9 +624,8 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
           x: at.x - ((at.x - c.x) * needed) / c.k,
           y: at.y - ((at.y - c.y) * needed) / c.k,
         });
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   /** The inference whose premise an inference is, or -1 for the root. */
@@ -711,9 +729,9 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
 
   // A zoom changes the least size of a formula's button on the screen.
   createEffect(
-    on(
-      () => camera().k,
-      () => {
+    () => camera().k,
+    () =>
+      untrack(() => {
         const e = elim();
         if (host.firstChild && e) markElimination(e);
         else if (
@@ -724,21 +742,19 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
           layHits(targets(view()?.goals ?? []));
           setGoalHits(goalTargets(view()?.goals ?? []));
         }
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   // The active goal changes without a new drawing: mark it again.
   createEffect(
-    on(
-      () => active(),
-      () => {
+    () => active(),
+    () =>
+      untrack(() => {
         if (host.firstChild) decorate(onView() === "net");
         setDrawn((n) => n + 1);
-      },
-      { defer: true },
-    ),
+      }),
+    { defer: true },
   );
 
   /** The drawing's size, with the engines' labels that stand out past its right edge. */
@@ -847,8 +863,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   // the reasons, which read the drawing's place on the screen, read it moved. As an effect of
   // its own it could run after them: Solid puts an effect that ran last among a signal's
   // readers, and the dock trailed the goal by a move during a drag.
-  createRenderEffect(() => {
-    const c = camera();
+  createRenderEffect(camera, (c) => {
     if (!world) return;
     world.style.transform = `translate(${c.x}px, ${c.y}px) scale(${c.k})`;
     // What the world draws at a size on the screen (a goal's line) divides by the zoom.
@@ -860,13 +875,13 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
    * element's top, its left at the element's left; below the element where the stage's top
    * leaves no room. In a compact window it is a sheet at the stage's bottom, above its controls.
    */
-  function placeOver(el: HTMLElement, anchor: Element) {
+  function placeOver(el: HTMLElement, anchor: Element, sheets: boolean) {
     const s = stage.getBoundingClientRect();
     const r = anchor.getBoundingClientRect();
     const gap = token("--spacing-2");
     let left: number;
     let top: number;
-    if (compact()) {
+    if (sheets) {
       // Above the zoom's place at the stage's bottom; the zoom itself rises over the notes and
       // hides while a sheet is open, so a sheet stays clear of the goal it is about.
       const zoom = stage.querySelector<HTMLElement>(".stage-ctl")?.offsetHeight ?? 0;
@@ -887,50 +902,65 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
 
   // The rule popover over its formula, the goal's menu over its ⊢, the premises of a split or a
   // cut over its goal (the cut's box over them), the witness's box under the goal's row.
-  createEffect(() => {
-    camera();
-    drawn();
-    void ui.offered;
-    void ui.split?.own;
-    void ui.split?.left;
-    void ui.cutting?.own;
-    void ui.cutting?.left;
-    void cutSaid();
-    void witnessSaid();
-    void goalHits();
-    const goalOf = (goal: number) => host.querySelector(`#i${drawingIndex(goal)}`);
-    const choosing = ui.split ?? ui.cutting;
-    if (premisesEl?.isConnected && choosing) {
-      const goal = goalOf(choosing.goal);
-      if (goal) placeOver(premisesEl, goal);
-    }
-    if (popover && ui.cutting) {
-      const under = premisesEl?.isConnected ? premisesEl : goalOf(ui.cutting.goal);
-      if (compact() && premisesEl?.isConnected) {
-        // Two sheets: the cut's box at the bottom, the premises right above it.
-        const goal = goalOf(ui.cutting.goal);
-        if (goal) placeOver(popover, goal);
-        const gap = token("--spacing-2");
-        premisesEl.style.top = `${popover.offsetTop - premisesEl.offsetHeight - gap}px`;
-      } else if (under) placeOver(popover, under);
-    } else if (popover && ui.selected && !ui.split) {
-      const formula = stage.querySelector(
-        `.fb[data-goal="${ui.selected.goal}"][data-position="${ui.selected.position}"]`,
-      );
-      if (formula) placeOver(popover, formula);
-    }
-    if (menuEl && ui.goalMenu !== null) {
-      const turnstile = stage.querySelector(`.gt[data-goal="${ui.goalMenu}"]`);
-      if (turnstile) placeOver(menuEl, turnstile);
-    }
-  });
+  createEffect(
+    () => {
+      // What moves the popovers: the camera, a new drawing, and what each popover holds.
+      camera();
+      drawn();
+      void ui.offered;
+      void ui.split?.own;
+      void ui.split?.left;
+      void ui.cutting?.own;
+      void ui.cutting?.left;
+      void cutSaid();
+      void witnessSaid();
+      void goalHits();
+      const selected = ui.split ? null : ui.selected;
+      // A goal's place in the drawing, by its inference's index there.
+      const at = (goal: number | undefined) =>
+        goal === undefined ? undefined : drawingIndex(goal);
+      return {
+        choosing: at((ui.split ?? ui.cutting)?.goal),
+        cutting: at(ui.cutting?.goal),
+        selected: selected && { goal: selected.goal, position: selected.position },
+        goalMenu: ui.goalMenu,
+        sheets: compact(),
+      };
+    },
+    ({ choosing, cutting, selected, goalMenu, sheets }) => {
+      const goalOf = (index: number) => host.querySelector(`#i${index}`);
+      if (premisesEl?.isConnected && choosing !== undefined) {
+        const goal = goalOf(choosing);
+        if (goal) placeOver(premisesEl, goal, sheets);
+      }
+      if (popover && cutting !== undefined) {
+        const under = premisesEl?.isConnected ? premisesEl : goalOf(cutting);
+        if (sheets && premisesEl?.isConnected) {
+          // Two sheets: the cut's box at the bottom, the premises right above it.
+          const goal = goalOf(cutting);
+          if (goal) placeOver(popover, goal, sheets);
+          const gap = token("--spacing-2");
+          premisesEl.style.top = `${popover.offsetTop - premisesEl.offsetHeight - gap}px`;
+        } else if (under) placeOver(popover, under, sheets);
+      } else if (popover && selected) {
+        const formula = stage.querySelector(
+          `.fb[data-goal="${selected.goal}"][data-position="${selected.position}"]`,
+        );
+        if (formula) placeOver(popover, formula, sheets);
+      }
+      if (menuEl && goalMenu !== null) {
+        const turnstile = stage.querySelector(`.gt[data-goal="${goalMenu}"]`);
+        if (turnstile) placeOver(menuEl, turnstile, sheets);
+      }
+    },
+  );
 
   // Panning by dragging the field, zooming by a pinch (two fingers, or a trackpad's pinch, which
   // browsers send as ctrl and the wheel or, in Safari, as gesture events) and by ctrl and the
   // wheel about where it happens, and both by buttons and keys. The stage takes no gesture of the
   // browser's (touch-action: none), so a pinch here zooms the drawing, never the page; everywhere
   // else the browser's own zoom acts, and ctrl with plus or minus is always the browser's.
-  onMount(() => {
+  onSettled(() => {
     // The pointers down on the stage: one on the field pans; a second finger, wherever it lands,
     // makes a pinch of the two.
     const pointers = new Map<number, { x: number; y: number; pans: boolean }>();
@@ -1017,7 +1047,6 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
       setDrawn((n) => n + 1);
     });
     narrowed.observe(stage);
-    onCleanup(() => narrowed.disconnect());
     // The zoom's keys (src/lib/keys.ts): a single key, so only while Settings' "Single keys" is on.
     const keys = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
@@ -1034,10 +1063,11 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
       event.preventDefault();
     };
     window.addEventListener("keydown", keys);
-    onCleanup(() => {
+    return () => {
+      narrowed.disconnect();
       resized.disconnect();
       window.removeEventListener("keydown", keys);
-    });
+    };
   });
 
   /** Opens a formula's rules, or while a split or a cut is chosen moves it to the other premise. */
@@ -1059,8 +1089,14 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     const left = choosing.left.includes(position)
       ? choosing.left.filter((p) => p !== position)
       : [...choosing.left, position].sort((a, b) => a - b);
-    if (ui.split) setUi("split", { ...ui.split, left });
-    else if (ui.cutting) setUi("cutting", { ...ui.cutting, left });
+    if (ui.split)
+      setUi((s) => {
+        if (s.split) s.split = { ...s.split, left };
+      });
+    else if (ui.cutting)
+      setUi((s) => {
+        if (s.cutting) s.cutting = { ...s.cutting, left };
+      });
   }
 
   /**
@@ -1073,10 +1109,17 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     props.prover.focus(goal);
     props.prover.clearNote();
     // Another formula picked: the witness chooser gives way to its rules.
-    setUi({ selected: { goal, position }, offered: null, witnessing: null, goalMenu: null });
+    setUi((s) => {
+      s.selected = { goal, position };
+      s.offered = null;
+      s.witnessing = null;
+      s.goalMenu = null;
+    });
     const offered = await props.prover.rules(goal, position);
     if (ui.selected?.goal !== goal || ui.selected.position !== position) return;
-    setUi("offered", offered);
+    setUi((s) => {
+      s.offered = offered;
+    });
     performance.measure("deduxit:rules", { start: begun, end: performance.now() });
     // A digit typed before the rules arrived picks its rule now.
     const early = typedEarly;
@@ -1103,13 +1146,20 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
       // The rule stays pressed, its witness's box beside it in the popover.
       setWitnessText("");
       setWitnessSaid(null);
-      setUi("witnessing", { goal: spot.goal, position: spot.position, rule: rule.rule });
+      setUi((s) => {
+        s.witnessing = { goal: spot.goal, position: spot.position, rule: rule.rule };
+      });
       queueMicrotask(() => popover?.querySelector<HTMLInputElement>(".witness input")?.focus());
       return;
     }
-    setUi("witnessing", null);
+    setUi((s) => {
+      s.witnessing = null;
+    });
     if (rule.split) {
-      setUi({ split: { ...spot, rule: rule.rule, left: [], own: null }, offered: null });
+      setUi((s) => {
+        s.split = { ...spot, rule: rule.rule, left: [], own: null };
+        s.offered = null;
+      });
       const own = await props.prover.premises(spot.goal, {
         rule: rule.rule,
         position: spot.position,
@@ -1120,14 +1170,19 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
         own &&
         "own" in own
       )
-        setUi("split", { ...ui.split, own: own.own });
+        setUi((s) => {
+          if (s.split) s.split = { ...s.split, own: own.own };
+        });
       // The apply button takes the focus: a chip with the focus ring looked moved already.
       queueMicrotask(() =>
         premisesEl?.querySelector<HTMLButtonElement>(".apply-step")?.focus({ preventScroll: true }),
       );
       return;
     }
-    setUi({ selected: null, offered: null });
+    setUi((s) => {
+      s.selected = null;
+      s.offered = null;
+    });
     const applied = await props.prover.apply(spot.goal, {
       position: spot.position,
       rule: rule.rule,
@@ -1138,7 +1193,10 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   async function applySplit() {
     const split = ui.split;
     if (!split) return;
-    setUi({ split: null, selected: null });
+    setUi((s) => {
+      s.split = null;
+      s.selected = null;
+    });
     const applied = await props.prover.apply(split.goal, {
       position: split.position,
       rule: split.rule,
@@ -1163,25 +1221,29 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     if (said === undefined) return;
     if (said) {
       setWitnessSaid(said);
-      setUi("live", `${said.keyword}. ${said.sentence}`);
+      setUi((s) => {
+        s.live = `${said.keyword}. ${said.sentence}`;
+      });
       return;
     }
-    setUi({ witnessing: null, selected: null, offered: null });
+    setUi((s) => {
+      s.witnessing = null;
+      s.selected = null;
+      s.offered = null;
+    });
     setWitnessText("");
     announce(true, w.rule);
   }
 
   // The cut's box, opened by the tools' Cut: a fresh one, its field taking the focus.
   createEffect(
-    on(
-      () => ui.cutting?.goal,
-      (goal, before) => {
-        if (goal === undefined || goal === before) return;
-        setCutText("");
-        setCutSaid(null);
-        queueMicrotask(() => popover?.querySelector<HTMLInputElement>("input")?.focus());
-      },
-    ),
+    () => ui.cutting?.goal,
+    (goal, before) => {
+      if (goal === undefined || goal === before) return;
+      setCutText("");
+      setCutSaid(null);
+      queueMicrotask(() => popover?.querySelector<HTMLInputElement>("input")?.focus());
+    },
   );
 
   /**
@@ -1196,15 +1258,22 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     const goal = ui.cutting?.goal;
     if (goal === undefined) return;
     if (text.trim() === "") {
-      setUi("cutting", (c) => (c ? { ...c, own: null } : c));
+      setUi((s) => {
+        if (s.cutting) s.cutting = { ...s.cutting, own: null };
+      });
       return;
     }
     typing = setTimeout(async () => {
       const read = await props.prover.premises(goal, { cut: text });
       if (ui.cutting?.goal !== goal || cutText() !== text) return;
-      if (read && "own" in read) setUi("cutting", (c) => (c ? { ...c, own: read.own } : c));
+      if (read && "own" in read)
+        setUi((s) => {
+          if (s.cutting) s.cutting = { ...s.cutting, own: read.own };
+        });
       else {
-        setUi("cutting", (c) => (c ? { ...c, own: null } : c));
+        setUi((s) => {
+          if (s.cutting) s.cutting = { ...s.cutting, own: null };
+        });
         if (read) setCutSaid(read);
       }
     }, 250);
@@ -1218,12 +1287,18 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     if (said === undefined) return;
     if (said) {
       setCutSaid(said);
-      setUi("live", `${said.keyword}. ${said.sentence}`);
+      setUi((s) => {
+        s.live = `${said.keyword}. ${said.sentence}`;
+      });
       return;
     }
-    setUi("cutting", null);
+    setUi((s) => {
+      s.cutting = null;
+    });
     setCutText("");
-    setUi("live", "cut applied: both premises are open.");
+    setUi((s) => {
+      s.live = "cut applied: both premises are open.";
+    });
   }
 
   /** Takes one step of the elimination shown: the cut `at`, or the strategy's. */
@@ -1232,15 +1307,22 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
     await props.prover.eliminationStep(onView(), at, drawJson());
     const e = elim();
     const step = e?.taken.at(-1);
-    if (e && step && e.taken.length > before) setUi("live", stepLine(e.taken.length, step));
+    if (e && step && e.taken.length > before)
+      setUi((s) => {
+        s.live = stepLine(e.taken.length, step);
+      });
   }
 
   function announce(applied: boolean, rule: string) {
     const note = proof()?.note;
     if (applied) {
-      setUi("live", proof()?.view?.finished ? "Proved: every goal is closed." : `${rule} applied.`);
+      setUi((s) => {
+        s.live = proof()?.view?.finished ? "Proved: every goal is closed." : `${rule} applied.`;
+      });
     } else if (note) {
-      setUi("live", `${note.said.keyword}. ${note.said.sentence}`);
+      setUi((s) => {
+        s.live = `${note.said.keyword}. ${note.said.sentence}`;
+      });
       const button = stage.querySelector(".fb[data-active]");
       if (button && !reduced()) {
         button.animate(
@@ -1258,28 +1340,38 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
 
   // Escape closes the goal's menu, the popover or a chooser, the focus back on its formula or ⊢;
   // Enter applies a split; a digit typed before the rules arrive picks its rule then.
-  onMount(() => {
+  onSettled(() => {
     const focusOn = (selector: string) => stage.querySelector<HTMLElement>(selector)?.focus();
     const keys = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "Escape" && ui.goalMenu !== null) {
         const goal = ui.goalMenu;
-        setUi("goalMenu", null);
+        setUi((s) => {
+          s.goalMenu = null;
+        });
         focusOn(`.gt[data-goal="${goal}"]`);
         event.preventDefault();
       } else if (event.key === "Escape" && ui.cutting) {
-        setUi("cutting", null);
+        setUi((s) => {
+          s.cutting = null;
+        });
         event.preventDefault();
       } else if (event.key === "Escape" && ui.witnessing) {
         // The box closes; the rule that opened it keeps the focus, the popover open.
         const rule = ui.witnessing.rule;
-        setUi("witnessing", null);
+        setUi((s) => {
+          s.witnessing = null;
+        });
         const buttons = [...stage.querySelectorAll<HTMLButtonElement>(".rules-pop button.rule")];
         buttons.find((b) => b.textContent === rule)?.focus();
         event.preventDefault();
       } else if (event.key === "Escape" && (ui.selected || ui.split)) {
         const spot = ui.split ?? ui.selected;
-        setUi({ selected: null, offered: null, split: null });
+        setUi((s) => {
+          s.selected = null;
+          s.offered = null;
+          s.split = null;
+        });
         if (spot) focusOn(`.fb[data-goal="${spot.goal}"][data-position="${spot.position}"]`);
         event.preventDefault();
       } else if (
@@ -1310,7 +1402,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
       }
     };
     window.addEventListener("keydown", keys);
-    onCleanup(() => window.removeEventListener("keydown", keys));
+    return () => window.removeEventListener("keydown", keys);
   });
 
   /** Where the hint points on the active goal, from where the visitor is. */
@@ -1328,12 +1420,11 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   };
   // After each step, the marking's search on the goals it opened.
   createEffect(
-    on(
-      () => [proof()?.id, proof()?.session, props.prover.settings().marking] as const,
-      ([id, session, marking]) => {
+    () => [proof()?.id, proof()?.session, props.prover.settings().marking] as const,
+    ([id, session, marking]) =>
+      untrack(() => {
         if (id && session && marking) void props.prover.mark(id);
-      },
-    ),
+      }),
   );
 
   /** Whether the proof's sequent has a truth table and a tableau: a started classical ordinary one. */
@@ -1413,58 +1504,86 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
   };
   // A view that is not among the proof's cells gives way to the proof's own (another proof came to
   // the stage, its view was taken away, a modal sequent decided valid in another system).
-  createEffect(() => {
-    const p = proof();
-    const tab = ui.tab;
-    if (!p || tab === "tree") return;
-    // A modal sequent decided again after a change of system keeps its countermodel view until
-    // the new outcome says whether it still has one.
-    if (tab === "countermodel" && p.calculus.suite === "modal" && !p.modal?.outcome) return;
-    const cells = cellsOf(props.prover, props.ui, p);
-    if (!cells.some((c) => c.view === tab && (tab === "graph" || c.proof === p.id)))
-      setUi("tab", "tree");
-  });
+  createEffect(
+    () => {
+      const p = proof();
+      const tab = ui.tab;
+      if (!p || tab === "tree") return false;
+      // A modal sequent decided again after a change of system keeps its countermodel view
+      // until the new outcome says whether it still has one.
+      if (tab === "countermodel" && p.calculus.suite === "modal" && !p.modal?.outcome) return false;
+      const cells = cellsOf(props.prover, props.ui, p);
+      return !cells.some((c) => c.view === tab && (tab === "graph" || c.proof === p.id));
+    },
+    (gone) => {
+      if (gone)
+        setUi((s) => {
+          s.tab = "tree";
+        });
+    },
+  );
   // A countermodel belongs to its proof's sequent: typed anew, the sequent drops it.
-  createEffect(() => {
-    for (const [id, c] of Object.entries(ui.counters)) {
-      const root = c.kind !== "modal" ? c.root : undefined;
-      const p = props.prover.store.proofs.find((q) => q.id === id);
-      if (!p) {
-        setCounter(props.ui, id, null);
-        continue;
-      }
-      if (!root || !p.session || !isOrdinary(p.session)) continue;
-      if (!sameRoot(root, p.session)) setCounter(props.ui, id, null);
-    }
-  });
+  createEffect(
+    () =>
+      Object.entries(ui.counters)
+        .filter(([id, c]) => {
+          const root = c.kind !== "modal" ? c.root : undefined;
+          const p = props.prover.store.proofs.find((q) => q.id === id);
+          if (!p) return true;
+          if (!root || !p.session || !isOrdinary(p.session)) return false;
+          return !sameRoot(root, p.session);
+        })
+        .map(([id]) => id),
+    (gone) =>
+      untrack(() => {
+        for (const id of gone) setCounter(props.ui, id, null);
+      }),
+  );
   // The cut elimination view starts its elimination by itself, on the proof as it is now.
-  createEffect(() => {
-    const p = proof();
-    if (ui.tab !== "elim" || !p?.view?.finished || props.prover.busy()) return;
-    const added = addedOf(props.ui, p.id, "elim");
-    if (!added || staleOf(p, added) || p.elim[onView()]) return;
-    void props.prover.eliminate(onView(), drawJson());
-  });
+  createEffect(
+    () => {
+      const p = proof();
+      if (ui.tab !== "elim" || !p?.view?.finished || props.prover.busy()) return null;
+      const added = addedOf(props.ui, p.id, "elim");
+      if (!added || staleOf(p, added) || p.elim[onView()]) return null;
+      return { on: onView(), settings: drawJson() };
+    },
+    (start) =>
+      untrack(() => {
+        // An action of its own, started after this update.
+        if (start) onFlush(() => void props.prover.eliminate(start.on, start.settings));
+      }),
+  );
   // Steps taken in the cut elimination view are its own: bringing it up to date starts it again.
-  createEffect(() => {
-    const p = proof();
-    const e = p?.elim[onView()];
-    if (p && ui.tab === "elim" && e) markSteps(props.ui, p.id, "elim", e.taken.length > 0);
-  });
+  createEffect(
+    () => {
+      const p = proof();
+      const e = p?.elim[onView()];
+      // The view's entry is read too, so that one made again is marked again.
+      return p && ui.tab === "elim" && e
+        ? { id: p.id, steps: e.taken.length > 0, entry: addedOf(props.ui, p.id, "elim") }
+        : null;
+    },
+    (marked) =>
+      untrack(() => {
+        if (marked) markSteps(props.ui, marked.id, "elim", marked.steps);
+      }),
+  );
   // The zoom group's width, for the bottom box beside it to keep clear of (none while a view
   // hides it, and none once the stage is gone).
-  const measureZoom = (el: HTMLFieldSetElement) => {
+  let zoomGroup!: HTMLFieldSetElement;
+  onSettled(() => {
     let area: HTMLElement | null = null;
     const said = new ResizeObserver(() => {
-      area = el.closest<HTMLElement>(".stage-area");
-      area?.style.setProperty("--size-zoom", `${el.offsetWidth}px`);
+      area = zoomGroup.closest<HTMLElement>(".stage-area");
+      area?.style.setProperty("--size-zoom", `${zoomGroup.offsetWidth}px`);
     });
-    said.observe(el);
-    onCleanup(() => {
+    said.observe(zoomGroup);
+    return () => {
       said.disconnect();
       area?.style.removeProperty("--size-zoom");
-    });
-  };
+    };
+  });
   return (
     <section
       class="stage"
@@ -1540,13 +1659,13 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                   hit.goal === active() && pointed()?.formula === hit.position ? "" : undefined
                 }
                 aria-label={`${hit.text}, formula ${hit.position + 1} of goal ${goalNumber(hit.goal)}`}
-                aria-pressed={
+                aria-pressed={aria(
                   ui.split?.goal === hit.goal
                     ? ui.split.left.includes(hit.position)
                     : ui.cutting?.goal === hit.goal
                       ? ui.cutting.left.includes(hit.position)
-                      : undefined
-                }
+                      : undefined,
+                )}
                 ref={(el) => {
                   el.style.left = `${hit.x}px`;
                   el.style.top = `${hit.y}px`;
@@ -1581,7 +1700,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                   data-goal={hit.goal}
                   data-active={hit.goal === active() ? "" : undefined}
                   aria-label={`⊢, goal ${goalNumber(hit.goal)}${dead(hit.goal) ? ", no proof" : ""}: its actions`}
-                  aria-expanded={ui.goalMenu === hit.goal}
+                  aria-expanded={aria(ui.goalMenu === hit.goal)}
                   aria-haspopup="dialog"
                   data-tip={dead(hit.goal) ? "This goal has no proof" : "This goal"}
                   ref={(el) => {
@@ -1593,13 +1712,13 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                   onClick={() => {
                     const open = ui.goalMenu === hit.goal;
                     props.prover.focus(hit.goal);
-                    setUi({
-                      goalMenu: open ? null : hit.goal,
-                      selected: null,
-                      offered: null,
-                      split: null,
-                      cutting: null,
-                      witnessing: null,
+                    setUi((s) => {
+                      s.goalMenu = open ? null : hit.goal;
+                      s.selected = null;
+                      s.offered = null;
+                      s.split = null;
+                      s.cutting = null;
+                      s.witnessing = null;
                     });
                     if (!open)
                       queueMicrotask(() =>
@@ -1720,7 +1839,9 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
         <ModalPanel
           prover={props.prover}
           openCounter={() => {
-            setUi("tab", "countermodel");
+            setUi((s) => {
+              s.tab = "countermodel";
+            });
             // The button that opened the view goes with the panel: the model's first world takes the focus.
             requestAnimationFrame(() =>
               stage.querySelector<HTMLElement>(".modal-editor .kripke-world")?.focus(),
@@ -1783,7 +1904,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                 <button
                   type="button"
                   class="btn btn-s"
-                  aria-pressed={e().shown !== null}
+                  aria-pressed={aria(e().shown !== null)}
                   data-tip="The drawing before the last step, its cut marked"
                   onClick={() =>
                     props.prover.eliminationShow(
@@ -1810,7 +1931,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                         <button
                           type="button"
                           class="mi"
-                          aria-pressed={e().shown === drawn.k}
+                          aria-pressed={aria(e().shown === drawn.k)}
                           onClick={() =>
                             props.prover.eliminationShow(
                               onView(),
@@ -1842,7 +1963,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
         {(menu) => {
           const goal = () => menu().at;
           // Which proofs made apart fit asks deduxit how each one's sequent reads.
-          const [apart] = createResource(goal, (at) => props.prover.apartFor(at));
+          const apart = asked(goal, (at) => props.prover.apartFor(at));
           return (
             <GoalMenu
               ref={(el) => {
@@ -1854,28 +1975,36 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
               settingsOpen={ui.menu === "search"}
               close={() => {
                 const at = goal();
-                setUi("goalMenu", null);
+                setUi((s) => {
+                  s.goalMenu = null;
+                });
                 void props.prover.close(at);
               }}
               settings={() =>
-                setUi({
-                  searchFor: { goal: goal(), budget: props.prover.settings().budget },
-                  menu: ui.menu === "search" ? null : "search",
+                setUi((s) => {
+                  s.searchFor = { goal: goal(), budget: props.prover.settings().budget };
+                  s.menu = ui.menu === "search" ? null : "search";
                 })
               }
               proveApart={() => {
                 const at = goal();
-                setUi("goalMenu", null);
+                setUi((s) => {
+                  s.goalMenu = null;
+                });
                 void props.prover.openGoal(at);
               }}
               useApart={(id) => {
                 const at = goal();
-                setUi("goalMenu", null);
+                setUi((s) => {
+                  s.goalMenu = null;
+                });
                 void props.prover.useApart(at, id);
               }}
               back={() => {
                 const at = goal();
-                setUi("goalMenu", null);
+                setUi((s) => {
+                  s.goalMenu = null;
+                });
                 void props.prover.goBack(at);
               }}
             />
@@ -1980,7 +2109,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
                 }}
                 class="field m-in"
                 type="text"
-                spellcheck={false}
+                spellcheck="false"
                 autocomplete="off"
                 aria-invalid={cutSaid() ? "true" : undefined}
                 aria-describedby={cutSaid() ? "cut-problem" : undefined}
@@ -2010,7 +2139,7 @@ export function Stage(props: { prover: Prover; ui: Ui }) {
         </div>
       </Show>
 
-      <fieldset class="cluster stage-ctl zoom" aria-label="Zoom" ref={measureZoom}>
+      <fieldset class="cluster stage-ctl zoom" aria-label="Zoom" ref={zoomGroup}>
         <button
           type="button"
           class="btn icon"
@@ -2174,15 +2303,15 @@ export function GoalNotes(props: { prover: Prover; ui: Ui }) {
                     class="btn icon"
                     aria-label="This search's settings"
                     data-tip="The engine and the budget of this search"
-                    aria-expanded={ui.menu === "search"}
+                    aria-expanded={aria(ui.menu === "search")}
                     onClick={() => {
                       const goal = props.prover.activeGoal();
-                      setUi({
-                        searchFor: {
+                      setUi((s) => {
+                        s.searchFor = {
                           goal: n.all || goal === undefined ? "all" : goal,
                           budget: 2 * budget(),
-                        },
-                        menu: ui.menu === "search" ? null : "search",
+                        };
+                        s.menu = ui.menu === "search" ? null : "search";
                       });
                     }}
                   >
@@ -2229,9 +2358,9 @@ export function GoalNotes(props: { prover: Prover; ui: Ui }) {
                           past: [],
                           future: [],
                         });
-                        setUi({
-                          tab: "countermodel",
-                          menu: null,
+                        setUi((s) => {
+                          s.tab = "countermodel";
+                          s.menu = null;
                         });
                       }}
                     >

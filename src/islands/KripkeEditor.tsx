@@ -11,7 +11,9 @@
  * the check; what the check found is marked on the drawing, each mark said in words too.
  */
 
-import { batch, createEffect, createSignal, createUniqueId, For, type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createEffect, createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
+import { aria } from "./ui";
 import {
   addWorld,
   arrowPath,
@@ -81,10 +83,13 @@ export function KripkeEditor(props: {
   const [spots, setSpots] = createSignal<Point[]>(layout(props.model, props.reading));
   // A model from outside (a countermodel decided again) is laid out afresh; the editor's own
   // additions and removals keep the places the visitor gave, the places and the model changed
-  // in one batch so that this sees them agree.
-  createEffect(() => {
-    if (spots().length !== count()) setSpots(layout(props.model, props.reading));
-  });
+  // in one update so that this sees them agree.
+  createEffect(
+    () => (spots().length !== count() ? layout(props.model, props.reading) : null),
+    (laid) => {
+      if (laid) setSpots(laid);
+    },
+  );
   const [chosen, setChosen] = createSignal(props.model.world ?? 0);
   const selected = () => Math.min(chosen(), Math.max(count() - 1, 0));
   const [drag, setDrag] = createSignal<Drag | null>(null);
@@ -108,26 +113,24 @@ export function KripkeEditor(props: {
   };
   const add = () => {
     const w = count();
-    batch(() => {
-      setSpots([...spots(), freeSpot(spots())]);
-      change(addWorld(props.model), `World ${String(w)} is added.`);
-      setChosen(w);
-    });
+    setSpots([...spots(), freeSpot(spots())]);
+    change(addWorld(props.model), `World ${String(w)} is added.`);
+    setChosen(w);
   };
   const remove = (w: number) => {
     const later = w < count() - 1 ? " The worlds after it are numbered one lower." : "";
     const at = props.world;
     const next = Math.max(0, w - 1);
-    batch(() => {
-      // The world checked at follows its renumbering, and is every world once it is gone.
-      if (at !== null && at >= w) props.onWorld(at === w ? null : at - 1);
-      setSpots(spots().filter((_, i) => i !== w));
-      change(removeWorld(props.model, w), `World ${String(w)} is removed.${later}`);
-      setChosen(next);
-    });
+    // The world checked at follows its renumbering, and is every world once it is gone.
+    if (at !== null && at >= w) props.onWorld(at === w ? null : at - 1);
+    setSpots(spots().filter((_, i) => i !== w));
+    change(removeWorld(props.model, w), `World ${String(w)} is removed.${later}`);
+    setChosen(next);
     // The removal button may be gone with the second-to-last world: the focus goes to the
-    // world selected now.
-    svg?.querySelector<SVGGElement>(`.kripke-world[data-world="${String(next)}"]`)?.focus();
+    // world selected now, once it is drawn.
+    onSettled(() => {
+      svg?.querySelector<SVGGElement>(`.kripke-world[data-world="${String(next)}"]`)?.focus();
+    });
   };
   const move = (w: number, to: Point) =>
     setSpots(spots().map((p, i) => (i === w ? inside(to, halves()[w] ?? 26) : p)));
@@ -326,7 +329,7 @@ export function KripkeEditor(props: {
                 class="kripke-world"
                 role="button"
                 tabindex="0"
-                aria-pressed={selected() === at()}
+                aria-pressed={aria(selected() === at())}
                 aria-label={worldWords(props.model, at(), props.reading, props.marks)}
                 transform={`translate(${p().x.toFixed(1)} ${p().y.toFixed(1)})`}
                 data-world={at()}
@@ -397,7 +400,7 @@ export function KripkeEditor(props: {
               <span>forces</span>
               <input
                 class="field"
-                spellcheck={false}
+                spellcheck="false"
                 autocomplete="off"
                 aria-label={`Atoms world ${String(selected())} forces`}
                 placeholder="p, q"

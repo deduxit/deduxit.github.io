@@ -8,14 +8,15 @@
  * a split or a cut would make, and the goal's note over the bottom box.
  */
 
-import { createSignal, For, type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, For, Show } from "solid-js";
 import { engineLabel, engineOf, engineTip } from "../lib/engines";
 import type { Outcome } from "../lib/deduxit";
 import type { Said } from "../lib/words";
 import { ruleForm } from "./RuleHint";
 import { Sign } from "./Signs";
 import type { Candidate, Premises, Shown } from "./state";
-import type { Ui } from "./ui";
+import { aria, type Ui } from "./ui";
 
 /** The engine whose work a note or a hint is, by name, with its source on hover. */
 export function EngineChip(props: { outcome: Outcome | undefined | null; ui: Ui }) {
@@ -93,7 +94,7 @@ function Witness(props: { box: WitnessBox }) {
             id="witness-term"
             class="m-in"
             type="text"
-            spellcheck={false}
+            spellcheck="false"
             autocomplete="off"
             aria-label={`${box().variable} =, the witness for ${box().rule}`}
             aria-invalid={box().said ? "true" : undefined}
@@ -209,7 +210,9 @@ export function RulePopover(props: {
                       type="button"
                       class="rule m"
                       data-hinted={props.hinted === rule.rule ? "" : undefined}
-                      aria-pressed={rule.witness ? props.witness?.rule === rule.rule : undefined}
+                      aria-pressed={aria(
+                        rule.witness ? props.witness?.rule === rule.rule : undefined,
+                      )}
                       aria-disabled={rule.refused ? "true" : undefined}
                       aria-label={`${rule.rule}${rule.refused ? ", does not apply" : ""}`}
                       aria-describedby={rule.refused ? `rule-why-${i()}` : undefined}
@@ -279,7 +282,7 @@ function MenuButton(props: {
       class={`goal-act${props.class ? ` ${props.class}` : ""}`}
       aria-label={props.name}
       aria-keyshortcuts={props.keys}
-      aria-expanded={props.expanded}
+      aria-expanded={aria(props.expanded)}
       data-tip={props.tip}
       onClick={() => props.onClick()}
     >
@@ -396,7 +399,7 @@ export function PremisesView(props: {
         type="button"
         class="chip-f m"
         data-hinted={props.move.includes(x.position) ? "" : undefined}
-        aria-pressed={props.left.includes(x.position)}
+        aria-pressed={aria(props.left.includes(x.position))}
         data-tip="Move it to the other premise"
         onClick={() => props.toggle(x.position)}
       >

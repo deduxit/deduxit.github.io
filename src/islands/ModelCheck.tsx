@@ -8,7 +8,8 @@
  * of the logic, then where the sequent fails, with what that world forces of each formula.
  */
 
-import { createEffect, createResource, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
+import { asked } from "./asked";
 import { type Failure, failure as failureOf } from "../lib/deduxit";
 import {
   type Forcing,
@@ -50,17 +51,15 @@ export function ModelView(props: { prover: Prover; seed: ModelSeed }) {
   const [answer, setAnswer] = createSignal<Answer | null>(null);
   const [busy, setBusy] = createSignal(false);
   createEffect(
-    on(
-      () => props.seed,
-      (seed) => {
-        setModel(seed.model);
-        setWorld(null);
-        setAnswer(null);
-      },
-      { defer: true },
-    ),
+    () => props.seed,
+    (seed) => {
+      setModel(seed.model);
+      setWorld(null);
+      setAnswer(null);
+    },
+    { defer: true },
   );
-  const [text] = createResource(
+  const text = asked(
     () => [props.seed.sequent, props.seed.logic] as const,
     ([sequent, logic]) =>
       props.prover.api.ordinary

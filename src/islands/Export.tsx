@@ -14,7 +14,9 @@
  * lambda-term's typing through `lambda_export` and `lambda_draw`.
  */
 
-import { createResource, createSignal, For, type JSX, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createSignal, For, Show } from "solid-js";
+import { asked, waiting } from "./asked";
 import type { CustomSession } from "../lib/custom";
 import { failure, MATH_FONTS, type Outcome, type SessionDoc } from "../lib/deduxit";
 import { writeLink } from "../lib/link";
@@ -27,7 +29,7 @@ import { layout, naturalSession } from "./Natural";
 import { download } from "./Panels";
 import { RocqLogo, Sign, type SignName } from "./Signs";
 import { type ExportLook, exportFont, lookJson, type Prover, SCALES, viewJson } from "./state";
-import type { Ui } from "./ui";
+import { aria, type Ui } from "./ui";
 
 /** An entry of the panel. */
 type Entry =
@@ -346,7 +348,7 @@ export function ExportPanel(props: {
   };
 
   // What a text entry writes, read again whenever the proof, the entry or a setting changes.
-  const [text] = createResource(
+  const text = asked(
     () => {
       const entry = chosen();
       if (!TEXTS.has(entry) || off(entry) || !subject()) return undefined;
@@ -362,7 +364,7 @@ export function ExportPanel(props: {
   );
 
   /** The link an entry of "Link" copies: the proof as it stands, or its sequent alone. */
-  const [link] = createResource(
+  const link = asked(
     () => {
       const entry = chosen();
       const p = proof();
@@ -392,7 +394,11 @@ export function ExportPanel(props: {
   );
 
   /** Says what was done in the notes over the bottom box, and to a screen reader. */
-  const say = (words: string) => props.ui.setUi({ notice: { text: words }, live: words });
+  const say = (words: string) =>
+    props.ui.setUi((s) => {
+      s.notice = { text: words };
+      s.live = words;
+    });
   const name = () => FILES[chosen()]?.[0] ?? "";
   const fileName = () =>
     chosen() === "rocq" && rocqKind() === "refutation"
@@ -461,7 +467,7 @@ export function ExportPanel(props: {
 
   const textValue = () => {
     const t = text();
-    return t && "value" in t && !text.loading ? t.value : undefined;
+    return t && "value" in t && !waiting(text) ? t.value : undefined;
   };
 
   /** A row of the settings: its label and its control. */
@@ -485,7 +491,7 @@ export function ExportPanel(props: {
             <button
               type="button"
               class="seg-b"
-              aria-pressed={c.value === value}
+              aria-pressed={aria(c.value === value)}
               onClick={() => c.pick(value)}
             >
               {words}
@@ -593,7 +599,7 @@ export function ExportPanel(props: {
                 type="text"
                 aria-label="Lemma's name"
                 autocomplete="off"
-                spellcheck={false}
+                spellcheck="false"
                 value={look().lemma}
                 onInput={(event) => setLook({ lemma: event.currentTarget.value })}
               />
@@ -673,7 +679,7 @@ export function ExportPanel(props: {
                 when={text() && "error" in (text() ?? {})}
                 fallback={
                   <pre class="ex-text" tabindex="0">
-                    {textValue() ?? (text.loading ? "Writing…" : "")}
+                    {textValue() ?? (waiting(text) ? "Writing…" : "")}
                   </pre>
                 }
               >

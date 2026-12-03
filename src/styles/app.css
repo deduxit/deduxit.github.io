@@ -4194,7 +4194,8 @@ table.keys th {
   .app .menu {
     display: none;
   }
-  body:has(.pk-handout) > :not(:has(.pk-handout)) {
+  /* The sheet is a child of the body itself (a portal), or inside one. */
+  body:has(.pk-handout) > :not(.pk-handout, :has(.pk-handout)) {
     display: none;
   }
   .pk-handout.print-only {

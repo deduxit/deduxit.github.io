@@ -10,7 +10,8 @@
  * verdict, "valid in the calculus given". Nothing leaves the page: deduxit runs in its worker.
  */
 
-import { createEffect, createResource, createSignal, For, on, Show } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { asked } from "./asked";
 import {
   type CustomOffered,
   type CustomStep,
@@ -21,7 +22,7 @@ import {
   stepWords,
 } from "../lib/custom";
 import type { Prover } from "./state";
-import { Why } from "./ui";
+import { aria, Why } from "./ui";
 
 /** The two built-in calculi the panel offers to start from. */
 const OFFERED = STARTERS.filter((s) => s.name === "LJ" || s.name === "tableau");
@@ -35,12 +36,11 @@ export function CustomPanel(props: { prover: Prover }) {
   };
   // A built-in calculus's file is read when its proof is shown without one.
   createEffect(
-    on(
-      () => [proof()?.id, work()?.file.trim() === ""] as const,
-      ([id, empty]) => {
+    () => [proof()?.id, work()?.file.trim() === ""] as const,
+    ([id, empty]) =>
+      untrack(() => {
         if (id && empty) void props.prover.customFile(id);
-      },
-    ),
+      }),
   );
   return (
     <section class="method custom" aria-label="Your own calculus">
@@ -75,7 +75,7 @@ function Setup(props: { prover: Prover }) {
               <button
                 type="button"
                 class="seg-b"
-                aria-pressed={name() === starter.name}
+                aria-pressed={aria(name() === starter.name)}
                 data-tip={starter.words}
                 onClick={() => {
                   const p = proof();
@@ -99,7 +99,7 @@ function Setup(props: { prover: Prover }) {
         <textarea
           class="custom-text"
           aria-label="The rule file"
-          spellcheck={false}
+          spellcheck="false"
           rows={14}
           value={work()?.file ?? ""}
           onInput={(event) => {
@@ -114,7 +114,7 @@ function Setup(props: { prover: Prover }) {
           class="custom-text"
           aria-label="Assumptions, one sequent per line"
           placeholder="One sequent per line"
-          spellcheck={false}
+          spellcheck="false"
           rows={3}
           value={work()?.assumptions ?? ""}
           onInput={(event) => {
@@ -143,13 +143,13 @@ function Building(props: { prover: Prover; name: string }) {
   const goal = () => goals().find((g) => g.goal === work()?.goal) ?? goals()[0];
   const [giving, setGiving] = createSignal<Giving | null>(null);
   createEffect(
-    on(
-      () => work()?.session,
-      () => setGiving(null),
-    ),
+    () => work()?.session,
+    () => {
+      setGiving(null);
+    },
   );
 
-  const [drawing] = createResource(
+  const drawing = asked(
     () => work()?.session ?? undefined,
     (session) =>
       props.prover.api.custom
@@ -162,7 +162,7 @@ function Building(props: { prover: Prover; name: string }) {
         )
         .catch(() => null),
   );
-  const [steps] = createResource(
+  const steps = asked(
     () => {
       const p = proof();
       const g = goal();
@@ -250,7 +250,7 @@ function Building(props: { prover: Prover; name: string }) {
                 <button
                   type="button"
                   class="btn"
-                  aria-pressed={g.goal === goal()?.goal}
+                  aria-pressed={aria(g.goal === goal()?.goal)}
                   onClick={() => {
                     const p = proof();
                     if (p) props.prover.customChoose(p.id, g.goal);
@@ -330,7 +330,7 @@ function Building(props: { prover: Prover; name: string }) {
                           <span class="m">{needed}</span>
                           <input
                             class="field m-in"
-                            spellcheck={false}
+                            spellcheck="false"
                             autocomplete="off"
                             onInput={(event) => {
                               const value = event.currentTarget.value;

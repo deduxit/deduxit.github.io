@@ -9,16 +9,9 @@
  * countermodel. The proof itself stays as it was.
  */
 
-import {
-  createMemo,
-  createResource,
-  createSignal,
-  For,
-  type JSX,
-  Match,
-  Show,
-  Switch,
-} from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
+import { asked, waiting } from "./asked";
 import { type Failure, failure as failureOf } from "../lib/deduxit";
 import {
   type Branch,
@@ -34,7 +27,7 @@ import {
 import { isOrdinary, type OrdinaryOutcome, sequentText } from "../lib/ordinary";
 import { ModelFigure } from "./Countermodel";
 import type { Prover } from "./state";
-import type { Ui } from "./ui";
+import { aria, type Ui } from "./ui";
 
 /** The views a classical proof's sequent can be shown in besides its derivation. */
 export type Method = "table" | "tableau";
@@ -61,7 +54,7 @@ export function MethodView(props: {
   };
   /** A larger bound on a table's atoms, asked for after deduxit refused one. */
   const [atoms, setAtoms] = createSignal<number | null>(null);
-  const [answer] = createResource(
+  const answer = asked(
     () => {
       const text = sequent();
       return text ? ([text, props.method, atoms()] as const) : undefined;
@@ -98,7 +91,7 @@ export function MethodView(props: {
     <section
       class="method"
       aria-label={props.method === "table" ? "Truth table" : "Tableau"}
-      aria-busy={answer.loading}
+      aria-busy={aria(waiting(answer))}
     >
       {props.header}
       <Show when={failure()}>

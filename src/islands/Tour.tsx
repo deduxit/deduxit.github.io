@@ -11,7 +11,7 @@
  * and has no motion of its own.
  */
 
-import { createEffect, on, onCleanup, Show } from "solid-js";
+import { createEffect, onSettled, Show, onFlush } from "solid-js";
 import type { Example, Stop } from "../lib/content";
 import { Written } from "./Written";
 import type { Prover } from "./state";
@@ -90,14 +90,19 @@ export function Tour(props: { prover: Prover; ui: Ui; stops: readonly Stop[] }) 
   }
 
   async function go(n: number) {
-    setUi("tour", n);
+    setUi((s) => {
+      s.tour = n;
+    });
     for (let i = acted + 1; i <= n; i++) {
       const s = props.stops[i];
       if (s) await act(s);
     }
     acted = Math.max(acted, n);
     const s = props.stops[n];
-    if (s) setUi("live", `Tour, stop ${n + 1} of ${props.stops.length}: ${s.title}.`);
+    if (s)
+      setUi((u) => {
+        u.live = `Tour, stop ${n + 1} of ${props.stops.length}: ${s.title}.`;
+      });
     // The drawing settles after the step; the caption follows it.
     requestAnimationFrame(() => {
       place();
@@ -106,25 +111,30 @@ export function Tour(props: { prover: Prover; ui: Ui; stops: readonly Stop[] }) 
   }
 
   function end() {
-    setUi("tour", null);
+    setUi((s) => {
+      s.tour = null;
+    });
   }
 
   createEffect(
-    on(
-      () => ui.tour,
-      (n, previous) => {
-        if (n === null) {
-          acted = -1;
-          for (const el of document.querySelectorAll("[data-tour-spot]"))
-            el.removeAttribute("data-tour-spot");
-        } else if (n === 0 && previous === null) void go(0);
-      },
-    ),
+    () => ui.tour,
+    (n, previous) => {
+      if (n === null) {
+        acted = -1;
+        for (const el of document.querySelectorAll("[data-tour-spot]"))
+          el.removeAttribute("data-tour-spot");
+      } else if (n === 0 && previous === null) {
+        // The first stop's step is an action of its own, started after this update.
+        onFlush(() => void go(0));
+      }
+    },
   );
 
-  const resize = () => place();
-  window.addEventListener("resize", resize);
-  onCleanup(() => window.removeEventListener("resize", resize));
+  onSettled(() => {
+    const resize = () => place();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  });
 
   return (
     <Show when={stop()}>

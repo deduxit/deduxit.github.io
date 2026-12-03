@@ -9,17 +9,8 @@
  * and drawn as a graph, the two in step: a clause chosen in one is chosen in the other.
  */
 
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  For,
-  Index,
-  on,
-  Show,
-  untrack,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import { asked, waiting } from "./asked";
 import {
   allClauses,
   checkWords,
@@ -39,10 +30,9 @@ import {
 import { failure as failureOf } from "../lib/deduxit";
 import { formText } from "../lib/ordinary";
 import type { Prover } from "./state";
-import { produce } from "solid-js/store";
 import { answered, failureIn, given, Refused, Verdict } from "./Transforms";
-import { type Ui, viewKey, wayOf } from "./ui";
-import { markSteps } from "./Views";
+import { aria, type Ui, viewKey, wayOf } from "./ui";
+import { addedOf, markSteps } from "./Views";
 
 /** The number of steps each normal form view has, by proof and view, for the tools that step it. */
 const [stepCounts, setStepCounts] = createSignal<Readonly<Record<string, number>>>({});
@@ -58,13 +48,10 @@ export function stepShown(ui: Ui, proof: string): number {
 export function stepTo(ui: Ui, proof: string, at: number | null) {
   const key = viewKey(proof, "normal");
   const last = stepCounts()[key] ?? 0;
-  ui.setUi(
-    "stepAt",
-    produce((all: Record<string, number>) => {
-      if (at === null || at >= last) delete all[key];
-      else all[key] = Math.max(0, at);
-    }),
-  );
+  ui.setUi((s) => {
+    if (at === null || at >= last) delete s.stepAt[key];
+    else s.stepAt[key] = Math.max(0, at);
+  });
 }
 
 /**
@@ -80,7 +67,7 @@ export function NormalView(props: {
   stale: boolean;
 }) {
   const chosen = () => wayOf<Form>(props.ui, props.proof, "normal", "cnf");
-  const [answer] = createResource(
+  const answer = asked(
     () => [props.sequent.text, chosen()] as const,
     ([text, form]) =>
       answered(() => props.prover.api.ordinary.normalize(text, JSON.stringify({ form }), "{}")),
@@ -90,19 +77,20 @@ export function NormalView(props: {
     const m = made();
     return m ? stepTexts(m) : [];
   });
-  createEffect(() => {
-    const key = viewKey(props.proof, "normal");
-    const n = steps().length;
-    setStepCounts((all) => ({ ...all, [key]: n }));
-  });
+  createEffect(
+    () => [viewKey(props.proof, "normal"), steps().length] as const,
+    ([key, n]) => {
+      setStepCounts((all) => ({ ...all, [key]: n }));
+    },
+  );
   const at = () => Math.min(stepShown(props.ui, props.proof), steps().length);
   return (
-    <section class="tf-answer" aria-busy={answer.loading} aria-label="The normal form">
-      <Show when={answer.loading}>
+    <section class="tf-answer" aria-busy={aria(waiting(answer))} aria-label="The normal form">
+      <Show when={waiting(answer)}>
         <p class="sub">Rewriting, and checking the result…</p>
       </Show>
       <Show when={failureIn(answer())}>{(f) => <Refused failure={f()} />}</Show>
-      <Show when={!answer.loading && made()}>
+      <Show when={!waiting(answer) && made()}>
         {(m) => {
           const said = () => checkWords(m());
           return (
@@ -182,19 +170,14 @@ export function ResolutionView(props: {
       when={way() === "hand"}
       fallback={<Found text={props.sequent.text} way={way()} prover={props.prover} ui={props.ui} />}
     >
-      <ByHand
-        text={props.sequent.text}
-        keep={props.proof}
-        prover={props.prover}
-        onSteps={(n) => markSteps(props.ui, props.proof, "resolution", n > 1)}
-      />
+      <ByHand text={props.sequent.text} keep={props.proof} prover={props.prover} ui={props.ui} />
     </Show>
   );
 }
 
 /** A refutation found by saturation or traced by DPLL, with its clauses and graph. */
 function Found(props: { text: string; way: Way; prover: Prover; ui: Ui }) {
-  const [answer] = createResource(
+  const answer = asked(
     () => [props.text, props.way] as const,
     ([text, way]) =>
       answered(() =>
@@ -207,12 +190,12 @@ function Found(props: { text: string; way: Way; prover: Prover; ui: Ui }) {
   );
   const found = () => given<Resolution>(answer());
   return (
-    <section class="tf-answer" aria-busy={answer.loading} aria-label="The refutation">
-      <Show when={answer.loading}>
+    <section class="tf-answer" aria-busy={aria(waiting(answer))} aria-label="The refutation">
+      <Show when={waiting(answer)}>
         <p class="sub">Turning the sequent's negation into clauses, and refuting them…</p>
       </Show>
       <Show when={failureIn(answer())}>{(f) => <Refused failure={f()} />}</Show>
-      <Show when={!answer.loading && found()}>
+      <Show when={!waiting(answer) && found()}>
         {(r) => {
           const said = () => resolutionWords(r());
           const refutation = () => ({
@@ -254,13 +237,8 @@ const [built, setBuilt] = createSignal<ReadonlyMap<string, Built>>(new Map());
  * A refutation built by hand: two clauses chosen, an atom, the resolvent added, until □. Its
  * steps are kept under `keep` (the proof's id), so leaving its cell and coming back loses none.
  */
-function ByHand(props: {
-  text: string;
-  keep: string;
-  prover: Prover;
-  onSteps?: (made: number) => void;
-}) {
-  const [start] = createResource(
+function ByHand(props: { text: string; keep: string; prover: Prover; ui: Ui }) {
+  const start = asked(
     () => props.text,
     (text) => answered(() => props.prover.api.ordinary.clauses(text, "", "{}")),
   );
@@ -272,9 +250,16 @@ function ByHand(props: {
   const [basis, setBasis] = createSignal<string | null>(resumed?.text ?? null);
   // The resolvents made (after the first refutation, the clauses alone) are the view's own steps:
   // bringing it up to date would lose them.
-  createEffect(() => props.onSteps?.(made().length));
+  // The view's entry is read too, so that one made again is marked again.
   createEffect(
-    on(start, (s) => {
+    () => [props.keep, made().length > 1, addedOf(props.ui, props.keep, "resolution")] as const,
+    ([proof, steps]) =>
+      untrack(() => {
+        markSteps(props.ui, proof, "resolution", steps);
+      }),
+  );
+  createEffect(start, (s) =>
+    untrack(() => {
       // Steps kept for this very sequent stay; another sequent starts again.
       if (basis() === props.text && made().length > 0) return;
       const first = given<Refutation>(s);
@@ -289,12 +274,15 @@ function ByHand(props: {
   const [busy, setBusy] = createSignal(false);
   /** Whether deduxit said the last step derived □. */
   const [derived, setDerived] = createSignal(resumed?.derived ?? false);
-  createEffect(() => {
-    const text = basis();
-    if (text === null) return;
-    const now: Built = { text, made: made(), derived: derived() };
-    setBuilt((all) => new Map(all).set(props.keep, now));
-  });
+  createEffect(
+    (): readonly [string, Built | null] => {
+      const text = basis();
+      return [props.keep, text === null ? null : { text, made: made(), derived: derived() }];
+    },
+    ([keep, now]) => {
+      if (now) setBuilt((all) => new Map(all).set(keep, now));
+    },
+  );
   /** Whether a given clause is □ already, so no step is needed. */
   const startsEmpty = () => (current()?.clauses ?? []).some((c) => c.length === 0);
   const finished = () => derived() || startsEmpty();
@@ -335,15 +323,16 @@ function ByHand(props: {
     }
   };
   const undo = () => {
-    setMade(made().slice(0, -1));
+    const left = made().slice(0, -1);
+    setMade(left);
     setChosen([]);
     setDerived(false);
     setSaid("The last resolvent taken back.");
-    focusOn(made().length > 1 ? ".cl-undo" : ".cl-list button");
+    focusOn(left.length > 1 ? ".cl-undo" : ".cl-list button");
   };
   return (
     <section class="tf-answer" aria-label="The refutation" ref={section}>
-      <Show when={start.loading}>
+      <Show when={waiting(start)}>
         <p class="sub">Turning the sequent's negation into clauses…</p>
       </Show>
       <Show when={failureIn(start())}>{(f) => <Refused failure={f()} />}</Show>
@@ -439,13 +428,13 @@ function Clauses(props: {
     <>
       <h3 class="cl-h">The clauses</h3>
       <ol class="cl-list">
-        <Index each={all()}>
+        <For each={all()} keyed={false}>
           {(clause, k) => (
             <li>
               <button
                 type="button"
                 class="cl-item"
-                aria-pressed={chosen().includes(k)}
+                aria-pressed={aria(chosen().includes(k))}
                 onClick={() => choose(k)}
               >
                 <span class="sr-only">Clause </span>
@@ -455,7 +444,7 @@ function Clauses(props: {
               </button>
             </li>
           )}
-        </Index>
+        </For>
       </ol>
       <Show when={props.refutation.resolvents.length > 0}>
         <h3 class="cl-h">The graph</h3>
@@ -488,10 +477,13 @@ function Graph(props: {
   const y = (n: GraphNode) => n.row * ROW_H + ROW_H / 2;
   const node = (k: number) => graph().nodes[k];
   let box!: HTMLFieldSetElement;
-  createEffect(() => {
-    box.style.width = `${width()}px`;
-    box.style.height = `${height()}px`;
-  });
+  createEffect(
+    () => [width(), height()] as const,
+    ([w, h]) => {
+      box.style.width = `${w}px`;
+      box.style.height = `${h}px`;
+    },
+  );
   return (
     <div class="cl-scroll">
       <fieldset class="cl-graph" ref={box} aria-label="The refutation as a graph">
@@ -521,30 +513,35 @@ function Graph(props: {
           </For>
         </svg>
         <For each={graph().nodes}>
-          {(n) => (
-            <button
-              type="button"
-              class="cl-node m"
-              aria-pressed={props.chosen.includes(n.k)}
-              data-empty={(allClauses(props.refutation)[n.k] ?? []).length === 0 ? "" : undefined}
-              ref={(el) =>
-                createEffect(() => {
-                  el.style.left = `${x(n) - NODE_W / 2 + 4}px`;
-                  el.style.top = `${y(n) - NODE_H / 2}px`;
-                  el.style.width = `${NODE_W - 8}px`;
-                  el.style.height = `${NODE_H}px`;
-                })
-              }
-              onClick={() => props.onChoose(n.k)}
-            >
-              <span class="sr-only">Clause </span>
-              <span class="cl-n">{n.k + 1}</span>{" "}
-              <span class="cl-text">
-                {clauseText(props.refutation.atoms, allClauses(props.refutation)[n.k] ?? [])}
-              </span>
-              <span class="sr-only">, {props.from(n.k)}</span>
-            </button>
-          )}
+          {(n) => {
+            let el!: HTMLButtonElement;
+            createEffect(
+              () => [x(n), y(n)] as const,
+              ([left, top]) => {
+                el.style.left = `${left - NODE_W / 2 + 4}px`;
+                el.style.top = `${top - NODE_H / 2}px`;
+                el.style.width = `${NODE_W - 8}px`;
+                el.style.height = `${NODE_H}px`;
+              },
+            );
+            return (
+              <button
+                ref={el}
+                type="button"
+                class="cl-node m"
+                aria-pressed={aria(props.chosen.includes(n.k))}
+                data-empty={(allClauses(props.refutation)[n.k] ?? []).length === 0 ? "" : undefined}
+                onClick={() => props.onChoose(n.k)}
+              >
+                <span class="sr-only">Clause </span>
+                <span class="cl-n">{n.k + 1}</span>{" "}
+                <span class="cl-text">
+                  {clauseText(props.refutation.atoms, allClauses(props.refutation)[n.k] ?? [])}
+                </span>
+                <span class="sr-only">, {props.from(n.k)}</span>
+              </button>
+            );
+          }}
         </For>
       </fieldset>
     </div>
